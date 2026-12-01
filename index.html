@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Color Echo</title>
+  <link rel="stylesheet" href="style.css">
+  <style>:root { --bg: #15161c; --accent: #36c46b; }</style>
+</head>
+<body>
+  <main id="game-container">
+    <canvas id="game" aria-label="Color Echo game area"></canvas>
+
+    <div class="topbar">
+      <button id="pause-btn" class="icon-btn" type="button" aria-label="Pause"></button>
+      <button id="mute-btn" class="icon-btn" type="button" aria-label="Mute"></button>
+    </div>
+
+    <!-- Menu / pausa / fine partita -->
+    <div id="overlay" class="overlay">
+      <div class="overlay-content">
+        <h1 id="overlay-title"></h1>
+        <p id="overlay-text"></p>
+        <div id="overlay-choices"></div>
+        <div id="overlay-buttons"></div>
+      </div>
+    </div>
+  </main>
+
+  <!-- Percorsi SEMPRE relativi: il gioco viene pubblicato in /<nome-repo>/play/ -->
+  <script>window.PP_INFO = {"howToPlay": "Watch and listen as the pads light up, then tap them in the same order. In Reverse mode, tap them in the opposite order. Each correct round adds one more step; one wrong pad ends the game.", "controls": [{"input": "Tap a pad", "action": "Play that colour"}, {"input": "Arrow keys", "action": "Play the four pads"}, {"input": "Number keys 1-6", "action": "Play pads in clockwise order"}, {"input": "Esc / P", "action": "Pause"}], "tips": ["Hum the tones along with the lights: melodies are easier to remember.", "Group long sequences into chunks of three or four.", "There is no time limit on your turn, so take a breath before you start.", "In Reverse mode, repeat the sequence in your head before playing it backwards."]};</script>
+  <script src="kit.js"></script>
+  <script src="art.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>

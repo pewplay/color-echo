@@ -1,0 +1,64 @@
+{
+  "$schema": "https://raw.githubusercontent.com/pewplay/pewplay/main/schema/game.schema.json",
+  "title": "Color Echo",
+  "description": "Watch the coloured pads light up and play their tones, then repeat the growing sequence from memory. Free memory game in your browser.",
+  "about": "Color Echo is a memory game played on a round electronic toy sitting on a wooden table. Its translucent plastic pads glow and chime one after another, and your job is to play the same sequence back. Every time you get it right, one more step is added and the tempo creeps up.\n\nEach colour has its own musical tone, so you can remember the pattern with your ears as well as your eyes. A little LCD screen in the middle counts the length of the sequence, and a status light tells you when it is your turn.\n\nFor a fresh challenge, switch to Reverse mode and play every sequence backwards, from the last note to the first. You can also add two extra pads: six colours and six tones make long sequences much harder to hold in your head. Your best score is saved separately for every combination of mode and pads.",
+  "howToPlay": "Watch and listen as the pads light up, then tap them in the same order. In Reverse mode, tap them in the opposite order. Each correct round adds one more step; one wrong pad ends the game.",
+  "controls": [
+    {
+      "input": "Tap a pad",
+      "action": "Play that colour"
+    },
+    {
+      "input": "Arrow keys",
+      "action": "Play the four pads"
+    },
+    {
+      "input": "Number keys 1-6",
+      "action": "Play pads in clockwise order"
+    },
+    {
+      "input": "Esc / P",
+      "action": "Pause"
+    }
+  ],
+  "tips": [
+    "Hum the tones along with the lights: melodies are easier to remember.",
+    "Group long sequences into chunks of three or four.",
+    "There is no time limit on your turn, so take a breath before you start.",
+    "In Reverse mode, repeat the sequence in your head before playing it backwards."
+  ],
+  "faq": [
+    {
+      "question": "Is Color Echo free to play?",
+      "answer": "Yes. Color Echo is free and runs in your browser, with no download or account."
+    },
+    {
+      "question": "Is there a time limit?",
+      "answer": "No. You can take as long as you like between taps; only a wrong pad ends the game."
+    },
+    {
+      "question": "Are scores saved?",
+      "answer": "Yes. Your best sequence is stored in your browser for each mode and number of pads."
+    }
+  ],
+  "category": "Casual",
+  "tags": [
+    "memory",
+    "sequence",
+    "colors",
+    "music",
+    "brain"
+  ],
+  "author": "PewPlay",
+  "playMode": "SinglePlayer",
+  "orientation": "any",
+  "cover": "cover.jpg",
+  "screenshots": [
+    "screenshots/1.jpg",
+    "screenshots/2.jpg",
+    "screenshots/3.jpg"
+  ],
+  "added": "2026-12-01",
+  "draft": false
+}
