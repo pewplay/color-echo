@@ -1,214 +1,785 @@
-// ================================================================
-//  COLOR ECHO — PewPlay
-//  @bg #15161c
-//  @accent #36c46b
-//  @files art.js
-//  Gioco di memoria su un giocattolo elettronico rotondo: i tasti di
-//  plastica si illuminano e suonano in sequenza, tu la ripeti.
-//  Modalità classica o al contrario, 4 o 6 tasti.
-// ================================================================
+'use strict';
+/* Color Echo by PewPlay — original PewPlay game, revised shell.
+   Kept from the original: the round toy with 4 or 6 translucent pads,
+   each pad's colour and tone, Classic and Reverse solo modes, the
+   playback tempo (0.62s a step, quicker as the sequence grows), one
+   wrong pad ends the solo game, and the saved keys
+   (color-echo:best00/best01/best10/best11/played/muted/pads/mode).
+   New (owner request 12/12, "per due"): a turn-based duel — repeat
+   the whole chain from memory, then add one colour; the first
+   mistake loses. Vs Computer (Easy/Normal/Hard forget with a
+   probability that grows with the chain), 2 players on one device,
+   and Online in the common lobby. Every pad also carries a symbol
+   (circle/triangle/diamond/square/star/cross), so play never
+   depends on colour alone.
+   Turn-based online: the host validates every press and broadcasts
+   the state; no realtime netcode (no pewplay-net.js, no lag rule)
+   because there is no time limit on a press. Rematch swaps who
+   starts. Every relay event carries k: type in its payload. */
 (function () {
-  'use strict';
-  const { clamp, sfx, store, lerp, rand } = PP;
-  const A = PP.art;
-  const GAME_ID = 'color-echo';
-  const PADS4 = [{ c: '#1fa34a', l: '#7dff9c', f: 329.6 }, { c: '#c81e28', l: '#ff7a7a', f: 220.0 }, { c: '#2a5fd0', l: '#8ab8ff', f: 164.8 }, { c: '#e8b40e', l: '#fff07a', f: 277.2 }];
-  const PADS6 = [{ c: '#1fa34a', l: '#7dff9c', f: 392 }, { c: '#c81e28', l: '#ff7a7a', f: 329.6 }, { c: '#8a3ac8', l: '#d8a0ff', f: 277.2 }, { c: '#2a5fd0', l: '#8ab8ff', f: 220 }, { c: '#e8b40e', l: '#fff07a', f: 164.8 }, { c: '#e86a14', l: '#ffb27a', f: 130.8 }];
+  var GAME_ID = 'color-echo';
+  /* Original pads, clockwise from the top: colour, lit colour, tone. */
+  var PADS4 = [
+    { c: '#1fa34a', l: '#7dff9c', f: 329.6, name: 'Green', sym: '●', symName: 'circle' },
+    { c: '#c81e28', l: '#ff7a7a', f: 220.0, name: 'Red', sym: '▲', symName: 'triangle' },
+    { c: '#2a5fd0', l: '#8ab8ff', f: 164.8, name: 'Blue', sym: '◆', symName: 'diamond' },
+    { c: '#e8b40e', l: '#fff07a', f: 277.2, name: 'Yellow', sym: '■', symName: 'square' }
+  ];
+  var PADS6 = [
+    { c: '#1fa34a', l: '#7dff9c', f: 392.0, name: 'Green', sym: '●', symName: 'circle' },
+    { c: '#c81e28', l: '#ff7a7a', f: 329.6, name: 'Red', sym: '▲', symName: 'triangle' },
+    { c: '#8a3ac8', l: '#d8a0ff', f: 277.2, name: 'Violet', sym: '◆', symName: 'diamond' },
+    { c: '#2a5fd0', l: '#8ab8ff', f: 220.0, name: 'Blue', sym: '■', symName: 'square' },
+    { c: '#e8b40e', l: '#fff07a', f: 164.8, name: 'Yellow', sym: '★', symName: 'star' },
+    { c: '#e86a14', l: '#ffb27a', f: 130.8, name: 'Orange', sym: '✚', symName: 'cross' }
+  ];
+  /* Computer memory: per-step error chance q = a * r^length while
+     repeating a chain of that length. Simulated median chain length
+     at which the computer forgets: Easy 8, Normal 11, Hard 14. */
+  var LEVELS = [
+    { label: 'Easy', a: 0.004, r: 1.35 },
+    { label: 'Normal', a: 0.0015, r: 1.30 },
+    { label: 'Hard', a: 0.0006, r: 1.26 }
+  ];
 
-  let padsOpt = 0, modeOpt = 0, auto = false, frozen = false;
-  let G = null, geo = {};
-
-  const pads = () => (padsOpt ? PADS6 : PADS4);
-  function newGame() {
-    G = { seq: [], step: 0, phase: 'intro', t: 0.9, lit: -1, litT: 0, input: [], score: 0, over: false, flash: 0, pressed: -1, wrong: -1 };
+  /*ENGINE-START*/
+  function cpuErrorChance(level, len) {
+    var L = LEVELS[level];
+    return Math.min(0.9, L.a * Math.pow(L.r, len));
   }
-  function prep() { newGame(); }
-  function start() { prep(); store.set('played', store.get('played', 0) + 1); }
-  const key = () => `best${padsOpt}${modeOpt}`;
+  /* One computer repeat step: returns the pad it presses. */
+  function cpuStep(level, seq, idx, nPads, rng) {
+    rng = rng || Math.random;
+    if (rng() < cpuErrorChance(level, seq.length)) {
+      var wrong = [];
+      for (var i = 0; i < nPads; i++) if (i !== seq[idx]) wrong.push(i);
+      return wrong[Math.floor(rng() * wrong.length)];
+    }
+    return seq[idx];
+  }
+  /* Colour the computer adds: random, never a third repeat in a row. */
+  function cpuAdd(seq, nPads, rng) {
+    rng = rng || Math.random;
+    var banned = (seq.length >= 2 && seq[seq.length - 1] === seq[seq.length - 2])
+      ? seq[seq.length - 1] : -1;
+    var c;
+    do { c = Math.floor(rng() * nPads); } while (c === banned);
+    return c;
+  }
+  function soloSpeed(len) { return len < 5 ? 0.62 : len < 9 ? 0.5 : len < 13 ? 0.4 : 0.32; }
+  /*ENGINE-END*/
 
-  function tone(i, d = 0.35) { sfx.tone(pads()[i].f, d, 'triangle', 0.18); sfx.tone(pads()[i].f * 2, d * 0.6, 'sine', 0.05); }
-  function addStep() { G.seq.push(Math.floor(Math.random() * pads().length)); G.step = 0; G.phase = 'show'; G.t = 0.7; }
-  function speed() { const n = G.seq.length; return n < 5 ? 0.62 : n < 9 ? 0.5 : n < 13 ? 0.4 : 0.32; }
-  function expected() { const s = modeOpt ? G.seq.slice().reverse() : G.seq; return s[G.input.length]; }
-  function press(i) {
-    if (G.phase !== 'input') return;
-    G.lit = i; G.litT = 0.22; G.pressed = i;
-    if (i !== expected()) {
-      G.wrong = i; G.phase = 'fail'; G.t = 1.4;
-      sfx.tone(90, 0.7, 'sawtooth', 0.15); sfx.tone(95, 0.7, 'square', 0.08);
+  /* ---------- storage / sound ---------- */
+  function store(k, v) {
+    try {
+      if (v === undefined) { var s = localStorage.getItem(GAME_ID + ':' + k); return s === null ? null : JSON.parse(s); }
+      localStorage.setItem(GAME_ID + ':' + k, JSON.stringify(v));
+    } catch (e) { return null; }
+  }
+  var audio = null, muted = store('muted') === true;
+  function tone(f, d, type, vol, delay) {
+    if (muted) return;
+    try {
+      audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+      if (audio.state === 'suspended') audio.resume();
+      var t = audio.currentTime + (delay || 0);
+      var o = audio.createOscillator(), g = audio.createGain();
+      o.type = type || 'triangle'; o.frequency.value = f;
+      g.gain.setValueAtTime(vol || 0.14, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + d);
+      o.connect(g); g.connect(audio.destination);
+      o.start(t); o.stop(t + d + 0.02);
+    } catch (e) {}
+  }
+  function padTone(i, d) {
+    var p = pads()[i];
+    tone(p.f, d || 0.35, 'triangle', 0.16);
+    tone(p.f * 2, (d || 0.35) * 0.6, 'sine', 0.045);
+  }
+  function sClick() { tone(520, 0.05, 'triangle', 0.05); }
+  function sBad() { tone(90, 0.7, 'sawtooth', 0.13); tone(95, 0.7, 'square', 0.07); }
+  function sWin() { [523, 659, 784, 1047].forEach(function (f, i) { tone(f, 0.16, 'triangle', 0.09, i * 0.12); }); }
+  function sLose() { [392, 330, 262].forEach(function (f, i) { tone(f, 0.2, 'triangle', 0.08, i * 0.15); }); }
+
+  /* ---------- state ---------- */
+  var padsOpt = store('pads') === 1 ? 1 : 0;
+  var smode = store('mode') === 1 ? 1 : 0;      // solo: 0 Classic, 1 Reverse
+  var level = store('level');
+  level = (level === 0 || level === 1 || level === 2) ? level : 1;
+  var symbols = store('symbols') !== false;
+  var mode = 'solo';            // solo | cpu | duo | online
+  var playing = false, paused = false, panelOpen = false, panelKind = '';
+  var timers = [], token = 0;
+  var S = null;
+  var litPad = -1, wrongPad = -1, expectedPad = -1;
+  var room = null, mySlot = 0, stateSeq = 0, appliedSeq = 0, gameNo = 0, seenPress = 0;
+  var againMe = false, againPeer = false;
+  var lastPeerSeen = 0, lastPeerBeat = 0, beatTimer = 0, waitingShown = false, hiddenSince = 0;
+  var counted = false;
+
+  function pads() { return padsOpt ? PADS6 : PADS4; }
+  function after(sec, fn) {
+    var tk = token;
+    timers.push({ t: sec, fn: function () { if (tk === token) fn(); } });
+  }
+  function names() {
+    if (mode === 'duo') return ['Player 1', 'Player 2'];
+    if (mode === 'online') return mySlot === 0 ? ['You', 'Rival'] : ['Rival', 'You'];
+    if (mode === 'cpu') return ['You', 'Computer'];
+    return ['You', 'Toy'];
+  }
+  function newState(first) {
+    return {
+      seq: [], turn: first, first: first, phase: 'add', progress: 0,
+      score: 0, over: false, winner: -1, reason: '', pressNo: 0,
+      lastPress: null, wrong: -1, expected: -1
+    };
+  }
+  function bestKey() { return 'best' + padsOpt + smode; }
+
+  function startSolo() {
+    token++; timers = [];
+    S = newState(0);
+    S.phase = 'intro';
+    counted = false;
+    store('played', (store('played') || 0) + 1);
+    clearMarks();
+    setResult('Watch and listen…');
+    render();
+    after(0.9, soloAddStep);
+  }
+  function soloAddStep() {
+    S.seq.push(Math.floor(Math.random() * pads().length));
+    S.progress = 0;
+    S.phase = 'show';
+    setResult('Watch and listen…');
+    render();
+    after(0.7, function () { soloShow(0); });
+  }
+  function soloShow(idx) {
+    if (!S || S.phase !== 'show') return;
+    if (idx >= S.seq.length) {
+      S.phase = 'repeat'; S.progress = 0;
+      setResult(smode ? 'Now echo it backwards' : 'Now echo the sequence');
+      render();
       return;
     }
-    tone(i, 0.25);
-    G.input.push(i);
-    if (G.input.length === G.seq.length) {
-      G.score = G.seq.length; G.phase = 'good'; G.t = 0.8; G.flash = 0.5;
-      if (G.seq.length % 5 === 0) sfx.win();
+    flash(S.seq[idx], soloSpeed(S.seq.length) * 0.8);
+    after(soloSpeed(S.seq.length), function () { soloShow(idx + 1); });
+  }
+  function startDuel(first) {
+    token++; timers = [];
+    S = newState(first);
+    S.phase = 'add';
+    counted = false;
+    store('played', (store('played') || 0) + 1);
+    clearMarks();
+    render();
+    maybeCpu();
+  }
+
+  /* ---------- core flow ---------- */
+  function clearMarks() { litPad = -1; wrongPad = -1; expectedPad = -1; }
+  function flash(i, dur) {
+    litPad = i;
+    padTone(i, dur || 0.3);
+    renderToy();
+    after(dur || 0.3, function () { if (litPad === i) { litPad = -1; renderToy(); } });
+  }
+  function canInput() {
+    if (!playing || !S || S.over || panelOpen || paused) return false;
+    if (S.phase !== 'repeat' && S.phase !== 'add') return false;
+    if (mode === 'solo' || mode === 'duo') return true;
+    if (mode === 'cpu') return S.turn === 0;
+    return S.turn === mySlot;
+  }
+  function expectedNow() {
+    if (mode === 'solo' && smode) return S.seq[S.seq.length - 1 - S.progress];
+    return S.seq[S.progress];
+  }
+  function press(i) {
+    if (!canInput() || i < 0 || i >= pads().length) return;
+    if (mode === 'online' && !room.isHost) {
+      flash(i, 0.28);
+      sendToHost({ k: 'press', pad: i, n: S.pressNo });
+      return;
+    }
+    applyPress(mode === 'online' ? mySlot : S.turn, i);
+  }
+  function applyPress(p, i) {
+    if (!S || S.over || p !== S.turn) return false;
+    if (S.phase !== 'repeat' && S.phase !== 'add') return false;
+    if (i < 0 || i >= pads().length) return false;
+    var kind = S.phase;
+    S.pressNo++;
+    S.lastPress = { pad: i, by: p, kind: kind, n: S.pressNo };
+    if (kind === 'repeat') {
+      var exp = expectedNow();
+      if (i !== exp) {
+        wrongPad = i; expectedPad = exp;
+        S.wrong = i; S.expected = exp;
+        flash(i, 0.5);
+        sBad();
+        if (mode === 'solo') {
+          endGame(1, 'Echo broken at ' + S.seq.length + ' steps. The ' +
+            pads()[exp].name.toLowerCase() + ' ' + pads()[exp].symName + ' was next.');
+        } else {
+          endGame(1 - p, names()[p] + (verb(p, 'forgot')) + ' step ' + (S.progress + 1) +
+            ' of ' + S.seq.length + ' — it was ' + pads()[exp].name.toLowerCase() +
+            ' ' + pads()[exp].symName + '.');
+        }
+        return true;
+      }
+      flash(i, 0.28);
+      S.progress++;
+      if (S.progress >= S.seq.length) {
+        if (mode === 'solo') {
+          S.score = S.seq.length;
+          S.phase = 'good';
+          if (S.seq.length % 5 === 0) sWin();
+          setResult('Perfect echo — one more step…');
+          render();
+          after(0.8, soloAddStep);
+        } else {
+          S.phase = 'add';
+          setResult(names()[p] + (verb(p, 'echoed')) + ' it all. Now add one colour' +
+            (p === mySlot || mode === 'duo' ? '!' : '.'));
+          render();
+          maybeCpu();
+        }
+      } else {
+        render();
+        maybeCpu();
+      }
+    } else { /* add */
+      flash(i, 0.34);
+      S.seq.push(i);
+      S.score = S.seq.length;
+      S.turn = 1 - p;
+      S.phase = 'repeat';
+      S.progress = 0;
+      setResult(names()[p] + ' added ' + pads()[i].name.toLowerCase() + ' ' + pads()[i].symName +
+        '. ' + names()[S.turn] + (verb(S.turn, 'echoes')) + ' ' + S.seq.length +
+        (S.seq.length === 1 ? ' step' : ' steps') + ', then adds one.');
+      render();
+      maybeCpu();
+    }
+    if (mode === 'online' && room && room.isHost && !S.over) broadcast();
+    return true;
+  }
+  function verb(p, base) {
+    /* "You echo / forgot" vs "Rival echoes / forgot" — only echo varies. */
+    if (base === 'echoes') return names()[p] === 'You' ? ' echo' : ' echoes';
+    if (base === 'echoed') return ' echoed';
+    return ' forgot';
+  }
+  function endGame(winner, reason) {
+    S.over = true; S.winner = winner; S.reason = reason; S.phase = 'over';
+    if (!counted) {
+      counted = true;
+      if (mode === 'solo') {
+        var best = store(bestKey()) || 0;
+        if (S.score > best) store(bestKey(), S.score);
+      } else if (mode === 'cpu') {
+        var du = store('duel-' + level) || { w: 0, l: 0 };
+        if (winner === 0) du.w++; else du.l++;
+        store('duel-' + level, du);
+      }
+    }
+    var youWon = mode === 'duo' ? winner !== 2 : winner === (mode === 'online' ? mySlot : 0);
+    after(0.55, function () { if (youWon) sWin(); else sLose(); });
+    setResult(reason);
+    render();
+    if (mode === 'online' && room && room.isHost) broadcast();
+    after(1.5, gameOverPanel);
+  }
+  function resign() {
+    if (!playing || !S || S.over || panelOpen) return;
+    if (mode === 'solo') { endGame(1, 'You switched the toy off at ' + S.score + ' steps.'); return; }
+    var loser = mode === 'duo' ? S.turn : (mode === 'online' ? mySlot : 0);
+    if (mode === 'online' && !room.isHost) { sendToHost({ k: 'resign' }); return; }
+    endGame(1 - loser, names()[loser] + ' resigned with the chain at ' + S.seq.length + '.');
+  }
+  function maybeCpu() {
+    if (mode !== 'cpu' || !S || S.over || S.turn !== 1) return;
+    if (S.phase === 'repeat') {
+      setResult('Computer echoes… (' + S.progress + '/' + S.seq.length + ')');
+      render();
+      after(0.55, function () {
+        if (mode !== 'cpu' || !S || S.over || S.turn !== 1 || S.phase !== 'repeat') return;
+        var pad = cpuStep(level, S.seq, S.progress, pads().length);
+        applyPress(1, pad);
+      });
+    } else if (S.phase === 'add') {
+      setResult('Computer adds a colour…');
+      render();
+      after(0.7, function () {
+        if (mode !== 'cpu' || !S || S.over || S.turn !== 1 || S.phase !== 'add') return;
+        applyPress(1, cpuAdd(S.seq, pads().length));
+      });
     }
   }
-  function end() {
-    G.over = true; G.phase = 'done';
-    const best = store.get(key(), 0), rec = G.score > best; if (rec) store.set(key(), G.score);
-    PP.game.overDelay = 300;
-    PP.result({ title: rec ? 'New record!' : 'Echo broken', score: G.score, label: 'steps remembered', record: rec && best > 0, best: Math.max(best, G.score), stats: [{ label: 'Pads', value: pads().length }, { label: 'Mode', value: modeOpt ? 'Reverse' : 'Classic' }] });
-  }
 
-  function update(dt) {
-    if (!G) return;
-    if (frozen) return;
-    G.litT -= dt; if (G.litT <= 0 && G.phase !== 'show') G.lit = -1;
-    G.flash = Math.max(0, G.flash - dt);
-    if (G.over) return;
-    G.t -= dt;
-    if (G.phase === 'intro' && G.t <= 0) addStep();
-    else if (G.phase === 'show') {
-      if (G.t <= 0) {
-        if (G.lit >= 0) { G.lit = -1; G.step++; G.t = speed() * 0.35; if (G.step >= G.seq.length) { G.phase = 'input'; G.input = []; G.t = 0; } }
-        else { G.lit = G.seq[G.step]; tone(G.lit, speed() * 0.8); G.t = speed() * 0.75; }
+  /* ---------- online: host arbitrates ---------- */
+  function sendToHost(msg) {
+    if (!room.sendDirect(msg, { reliable: true })) room.send(msg.k, msg);
+  }
+  function snapshot() {
+    return {
+      seqNo: ++stateSeq, gameNo: gameNo, padsOpt: padsOpt,
+      seq: S.seq, turn: S.turn, first: S.first, phase: S.phase,
+      progress: S.progress, pressNo: S.pressNo, lastPress: S.lastPress,
+      over: S.over, winner: S.winner, reason: S.reason,
+      wrong: S.wrong, expected: S.expected
+    };
+  }
+  function broadcast() { if (room) room.replaceState(snapshot()); }
+  function hostReceive(msg) {
+    if (!room || !room.isHost || !S) return;
+    if (msg.k === 'press') {
+      if (S.turn === 1 && msg.n === S.pressNo) applyPress(1, msg.pad);
+    } else if (msg.k === 'resign') {
+      if (!S.over) endGame(0, 'Your rival resigned with the chain at ' + S.seq.length + '.');
+    } else if (msg.k === 'again') { againPeer = true; checkRematch(); }
+  }
+  function guestReceive(msg) {
+    if (!room || room.isHost || !S) return;
+    if (msg.k === 'again') { againPeer = true; checkRematch(); }
+  }
+  /* Firebase RTDB deletes null and empty arrays/objects and stores arrays
+     as numeric-keyed objects: normalize everything received in relay. */
+  function asArray(v) {
+    if (Array.isArray(v)) return v;
+    if (v && typeof v === 'object') {
+      var out = [];
+      Object.keys(v).forEach(function (k) { if (/^\d+$/.test(k)) out[+k] = v[k]; });
+      return out;
+    }
+    return [];
+  }
+  function asInt(v, dflt) { return typeof v === 'number' && isFinite(v) ? Math.floor(v) : dflt; }
+  function normalizeSnapshot(snap) {
+    snap.seqNo = asInt(snap.seqNo, 0);
+    snap.gameNo = asInt(snap.gameNo, 0);
+    snap.padsOpt = snap.padsOpt ? 1 : 0;
+    var nPads = snap.padsOpt ? 6 : 4;
+    snap.seq = asArray(snap.seq).map(function (v) {
+      v = asInt(v, 0);
+      return v >= 0 && v < nPads ? v : 0;
+    });
+    snap.turn = snap.turn === 1 ? 1 : 0;
+    snap.first = snap.first === 1 ? 1 : 0;
+    if (['add', 'repeat', 'over'].indexOf(snap.phase) < 0) snap.phase = 'add';
+    snap.progress = Math.max(0, asInt(snap.progress, 0));
+    snap.pressNo = Math.max(0, asInt(snap.pressNo, 0));
+    if (snap.lastPress && typeof snap.lastPress === 'object') {
+      var lp = asInt(snap.lastPress.pad, -1);
+      snap.lastPress = {
+        pad: lp >= 0 && lp < nPads ? lp : -1,
+        by: snap.lastPress.by === 1 ? 1 : 0,
+        kind: snap.lastPress.kind === 'add' ? 'add' : 'repeat',
+        n: Math.max(0, asInt(snap.lastPress.n, 0))
+      };
+      if (snap.lastPress.pad < 0) snap.lastPress = null;
+    } else snap.lastPress = null;
+    snap.over = !!snap.over;
+    snap.winner = snap.winner === 0 || snap.winner === 1 ? snap.winner : -1;
+    snap.reason = typeof snap.reason === 'string' ? snap.reason : '';
+    var wp = asInt(snap.wrong, -1), ep = asInt(snap.expected, -1);
+    snap.wrong = wp >= 0 && wp < nPads ? wp : -1;
+    snap.expected = ep >= 0 && ep < nPads ? ep : -1;
+    return snap;
+  }
+  function applySnapshot(snap) {
+    if (!snap || typeof snap !== 'object') return;
+    snap = normalizeSnapshot(snap);
+    if (snap.seqNo <= appliedSeq) return;
+    if (room && room.isHost) { appliedSeq = snap.seqNo; return; }
+    appliedSeq = snap.seqNo;
+    var wasOver = S && S.over;
+    if (snap.gameNo !== gameNo) {
+      gameNo = snap.gameNo; againPeer = false; counted = false; seenPress = 0;
+      clearMarks();
+      if (panelOpen) hidePanel();
+    }
+    padsOpt = snap.padsOpt;
+    S.seq = snap.seq; S.turn = snap.turn; S.first = snap.first;
+    S.phase = snap.phase; S.progress = snap.progress; S.pressNo = snap.pressNo;
+    S.lastPress = snap.lastPress; S.over = snap.over; S.winner = snap.winner;
+    S.reason = snap.reason || ''; S.wrong = snap.wrong; S.expected = snap.expected;
+    S.score = S.seq.length;
+    if (snap.lastPress && snap.lastPress.n > seenPress) {
+      seenPress = snap.lastPress.n;
+      if (snap.lastPress.by !== mySlot) flash(snap.lastPress.pad, 0.32);
+    }
+    if (S.over) {
+      wrongPad = S.wrong; expectedPad = S.expected;
+      setResult(S.reason);
+      render();
+      if (!wasOver) {
+        after(0.55, function () { if (S.winner === mySlot) sWin(); else sLose(); });
+        after(1.5, gameOverPanel);
       }
-    } else if (G.phase === 'input' && auto) {
-      if (G.t <= 0) { press(expected()); G.t = 0.35; }
-    } else if (G.phase === 'good' && G.t <= 0) addStep();
-    else if (G.phase === 'fail' && G.t <= 0) end();
+    } else {
+      if (S.turn === mySlot) {
+        setResult(S.phase === 'add'
+          ? (S.seq.length ? 'Echoed it all. Now add one colour!' : 'You start — add the first colour!')
+          : 'Your turn: echo ' + S.seq.length + (S.seq.length === 1 ? ' step' : ' steps') +
+            ' (' + S.progress + '/' + S.seq.length + '), then add one.');
+      } else {
+        setResult('Rival ' + (S.phase === 'add' ? 'adds a colour…' :
+          'echoes… (' + S.progress + '/' + S.seq.length + ')'));
+      }
+      render();
+    }
+    if (!snap.over) { againMe = false; againPeer = false; }
+  }
+  function requestRematch() {
+    againMe = true;
+    if (room) { if (!room.sendDirect({ k: 'again' }, { reliable: true })) room.send('again', { k: 'again' }); }
+    showPanel('Game over', 'Waiting for your rival', 'Waiting for your rival to accept the rematch…', 'Waiting…', function () {}, 'Leave match', openMenu, 'again-wait');
+    checkRematch();
+  }
+  function checkRematch() {
+    if (!room || !room.isHost || !againMe || !againPeer) return;
+    againMe = false; againPeer = false;
+    hidePanel();
+    gameNo++;
+    var first = 1 - S.first;           // starter swaps
+    startDuel(first);
+    setResult(first === mySlot ? 'Rematch — you add the first colour!' : 'Rematch — rival adds the first colour.');
+    broadcast(); render();
+  }
+  function startOnline(r) {
+    room = r; mode = 'online'; mySlot = r.isHost ? 0 : 1;
+    playing = true; paused = false; againMe = false; againPeer = false;
+    stateSeq = 0; appliedSeq = 0; gameNo = 0; seenPress = 0; waitingShown = false;
+    lastPeerSeen = performance.now(); lastPeerBeat = 0; beatTimer = 0;
+    startEl.classList.add('hidden');
+    stageEl.classList.remove('hidden'); hudEl.classList.remove('hidden');
+    hidePanel();
+    startDuel(0);                       // host adds first in game one
+    setResult(mySlot === 0 ? 'You start — add the first colour!' : 'Rival adds the first colour.');
+    render();
+    if (r.isHost) broadcast();
+    r.on('state', function (s) { lastPeerSeen = performance.now(); if (s) applySnapshot(s); });
+    r.on('event', function (e) {
+      if (e.mine) return;
+      lastPeerSeen = performance.now();
+      var msg = e.d || {}; msg.k = msg.k || e.type;
+      if (r.isHost) hostReceive(msg); else guestReceive(msg);
+    });
+    r.on('direct-message', function (msg) {
+      lastPeerSeen = performance.now();
+      if (r.isHost) hostReceive(msg); else guestReceive(msg);
+    });
+    r.on('players-data', function (all) {
+      Object.keys(all || {}).forEach(function (uid) {
+        if (uid !== r.uid && all[uid] && all[uid].t && all[uid].t !== lastPeerBeat) {
+          lastPeerBeat = all[uid].t; lastPeerSeen = performance.now();
+        }
+      });
+    });
+    r.on('player-left', function () { leftAlone('Your rival left the game.'); });
+    r.on('closed', function (ev) { if (ev && ev.reason !== 'left') leftAlone('The game was closed.'); });
+  }
+  function leftAlone(text) {
+    if (!playing || mode !== 'online') return;
+    showPanel('Online', text, text, 'Main menu', openMenu, 'Main menu', openMenu, 'left');
+  }
+  function leaveOnline() {
+    if (room) { var r = room; room = null; try { r.leave(); } catch (e) {} }
   }
 
-  // ── DISEGNO ─────────────────────────────────────
-  function layout() {
-    const W = PP.W, H = PP.H, R = Math.min(W * 0.44, (H - 110) * 0.47);
-    geo = { W, H, R, cx: W / 2, cy: 60 + (H - 80) / 2 };
+  /* ---------- rendering ---------- */
+  var startEl = document.getElementById('start');
+  var stageEl = document.getElementById('stage');
+  var hudEl = document.getElementById('hud');
+  var hudTurn = document.getElementById('hud-turn');
+  var hudCount = document.getElementById('hud-count');
+  var hudNote = document.getElementById('hud-note');
+  var resultEl = document.getElementById('result');
+  var toyEl = document.getElementById('toy');
+  var dotsEl = document.getElementById('dots');
+  var overlayEl = document.getElementById('overlay');
+  var recordEl = document.getElementById('record');
+  var resignBtn = document.getElementById('btn-resign');
+
+  function setResult(t) { resultEl.textContent = t; }
+  function sectorPath(i, n, R, inner) {
+    var a0 = -Math.PI / 2 - Math.PI / n + i * Math.PI * 2 / n;
+    var a1 = a0 + Math.PI * 2 / n;
+    var gap = 0.035;
+    function pt(r, a) { return (200 + r * Math.cos(a)).toFixed(1) + ' ' + (200 + r * Math.sin(a)).toFixed(1); }
+    return 'M' + pt(R, a0 + gap) +
+      ' A' + R + ' ' + R + ' 0 0 1 ' + pt(R, a1 - gap) +
+      ' L' + pt(inner, a1 - gap * 2.2) +
+      ' A' + inner + ' ' + inner + ' 0 0 0 ' + pt(inner, a0 + gap * 2.2) + ' Z';
   }
-  function padPath(ctx, i, n, R, inner, gap) {
-    const a0 = -Math.PI / 2 - Math.PI / n + i * Math.PI * 2 / n, a1 = a0 + Math.PI * 2 / n;
-    const ga = gap / R, gi = gap / inner;
-    ctx.beginPath(); ctx.arc(0, 0, R, a0 + ga, a1 - ga); ctx.arc(0, 0, inner, a1 - gi, a0 + gi, true); ctx.closePath();
+  function renderToy() {
+    var P = pads(), n = P.length, h = '';
+    h += '<defs><radialGradient id="body" cx="38%" cy="32%" r="80%">' +
+      '<stop offset="0%" stop-color="#3a3c44"/><stop offset="80%" stop-color="#1d1e24"/>' +
+      '<stop offset="100%" stop-color="#0c0c10"/></radialGradient></defs>';
+    h += '<circle cx="200" cy="200" r="198" fill="url(#body)"/>';
+    for (var i = 0; i < n; i++) {
+      var p = P[i];
+      var cls = 'pad' + (litPad === i ? ' lit' : '') +
+        (wrongPad === i ? ' wrong' : '') + (expectedPad === i ? ' expected' : '');
+      h += '<path class="' + cls + '" data-pad="' + i + '" tabindex="0" role="button" ' +
+        'aria-label="' + p.name + ' ' + p.symName + ' pad" fill="' + (litPad === i ? p.l : p.c) +
+        '" style="--glow:' + p.l + '" d="' + sectorPath(i, n, 186, 76) + '"/>';
+      if (symbols) {
+        var a = -Math.PI / 2 + i * Math.PI * 2 / n;
+        var x = 200 + 131 * Math.cos(a), y = 200 + 131 * Math.sin(a);
+        h += '<text class="sym" x="' + x.toFixed(1) + '" y="' + y.toFixed(1) +
+          '" font-size="' + (n === 4 ? 44 : 36) + '" fill="rgba(255,255,255,.92)">' + p.sym + '</text>';
+      }
+    }
+    /* hub with LCD */
+    h += '<circle cx="200" cy="200" r="72" fill="#26272d"/>';
+    h += '<text x="200" y="162" text-anchor="middle" font-size="15" font-weight="800" ' +
+      'letter-spacing="2" fill="rgba(255,255,255,.4)">COLOR ECHO</text>';
+    h += '<rect x="158" y="176" width="84" height="42" rx="6" fill="#7e8f4e"/>';
+    var lcd = !S ? '00' : S.over ? 'Err' : String(S.seq.length).padStart(2, '0');
+    h += '<text x="200" y="207" text-anchor="middle" font-size="32" font-weight="700" ' +
+      'font-family="Courier New,monospace" fill="#1e2412">' + lcd + '</text>';
+    var st = !S ? '#555' : S.over ? '#ff3a3a'
+      : (S.phase === 'repeat' && canInput()) || S.phase === 'add' && canInput() ? '#4cff6a'
+      : S.phase === 'show' || S.phase === 'intro' ? '#ffb83a' : '#555';
+    h += '<circle cx="168" cy="238" r="7" fill="' + st + '"/>';
+    var stTxt = !S ? '' : S.over ? 'GAME OVER'
+      : S.phase === 'show' || S.phase === 'intro' ? 'LISTEN'
+      : S.phase === 'add' ? 'ADD ONE' : 'YOUR TURN';
+    if (mode !== 'solo' && S && !S.over && !canInput() && S.phase !== 'show') stTxt = 'WAIT';
+    h += '<text x="182" y="243" font-size="13" font-weight="800" fill="rgba(255,255,255,.55)">' + stTxt + '</text>';
+    toyEl.innerHTML = h;
   }
-  function bodySprite(c, S) {
-    const R = S / 2 * 0.96, cx = S / 2, cy = S / 2;
-    // guscio di plastica scura con bordo stampato
-    const g = c.createRadialGradient(cx - R * 0.3, cy - R * 0.4, R * 0.2, cx, cy, R);
-    g.addColorStop(0, '#3a3c44'); g.addColorStop(0.8, '#1d1e24'); g.addColorStop(1, '#0c0c10');
-    c.fillStyle = g; c.beginPath(); c.arc(cx, cy, R, 0, 7); c.fill();
-    c.strokeStyle = 'rgba(255,255,255,.12)'; c.lineWidth = R * 0.012; c.beginPath(); c.arc(cx, cy, R * 0.985, Math.PI * 1.05, Math.PI * 1.85); c.stroke();
-    c.strokeStyle = 'rgba(0,0,0,.5)'; c.lineWidth = R * 0.02; c.beginPath(); c.arc(cx, cy, R * 0.93, 0, 7); c.stroke();
-    // texture plastica opaca
-    c.save(); c.beginPath(); c.arc(cx, cy, R, 0, 7); c.clip();
-    const r = A.rng(5); for (let i = 0; i < S * S / 25; i++) { c.fillStyle = r() < 0.5 ? 'rgba(255,255,255,.025)' : 'rgba(0,0,0,.05)'; c.fillRect(r() * S, r() * S, 1.5, 1.5); }
-    c.restore();
-    // viti
-    for (let k = 0; k < 4; k++) { const a = Math.PI / 4 + k * Math.PI / 2, x = cx + Math.cos(a) * R * 0.955, y = cy + Math.sin(a) * R * 0.955; c.fillStyle = '#5a5c64'; c.beginPath(); c.arc(x, y, R * 0.022, 0, 7); c.fill(); c.strokeStyle = '#26272c'; c.lineWidth = R * 0.008; c.beginPath(); c.moveTo(x - R * 0.014, y - R * 0.006); c.lineTo(x + R * 0.014, y + R * 0.006); c.stroke(); }
+  function renderDots() {
+    if (!S) { dotsEl.innerHTML = ''; return; }
+    var h = '', total = S.seq.length;
+    var show = Math.min(total, 24);
+    for (var i = 0; i < show; i++) {
+      h += '<i class="' + (S.phase === 'repeat' && i < S.progress ? 'done' : '') + '"></i>';
+    }
+    if (total > show) h += '<span>+' + (total - show) + '</span>';
+    if (S.phase === 'add' && !S.over) h += '<i class="add"></i>';
+    dotsEl.innerHTML = h;
   }
-  function drawPad(ctx, i, n, R, inner, lit, pressed) {
-    const p = pads()[i], a = -Math.PI / 2 + i * Math.PI * 2 / n, mx = Math.cos(a) * (R + inner) / 2, my = Math.sin(a) * (R + inner) / 2;
-    ctx.save();
-    const sink = pressed ? R * 0.012 : 0; ctx.translate(sink, sink);
-    // ombra interna del vano
-    padPath(ctx, i, n, R, inner, R * 0.035); ctx.fillStyle = '#060608'; ctx.fill();
-    ctx.translate(-R * 0.006, -R * 0.008);
-    padPath(ctx, i, n, R * 0.985, inner * 1.02, R * 0.04);
-    const base = lit ? p.l : p.c;
-    const g = ctx.createRadialGradient(mx - R * 0.15, my - R * 0.2, R * 0.05, mx, my, R * 0.75);
-    g.addColorStop(0, A.shade(base, lit ? 0.35 : 0.18)); g.addColorStop(0.6, base); g.addColorStop(1, A.shade(base, lit ? -0.15 : -0.45));
-    ctx.fillStyle = g; ctx.fill();
-    // plastica traslucida: righe di diffusione e riflesso
-    ctx.save(); ctx.clip();
-    ctx.globalAlpha = lit ? 0.12 : 0.06; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1;
-    for (let r = inner; r < R; r += R * 0.035) { ctx.beginPath(); ctx.arc(0, 0, r, 0, 7); ctx.stroke(); }
-    ctx.globalAlpha = 1;
-    const hl = ctx.createLinearGradient(0, -R, 0, R * 0.2); hl.addColorStop(0, 'rgba(255,255,255,.28)'); hl.addColorStop(0.5, 'rgba(255,255,255,0)'); ctx.fillStyle = hl; ctx.fillRect(-R, -R, R * 2, R * 2);
-    if (lit) { const lg = ctx.createRadialGradient(mx, my, 0, mx, my, R * 0.6); lg.addColorStop(0, 'rgba(255,255,255,.55)'); lg.addColorStop(1, 'rgba(255,255,255,0)'); ctx.fillStyle = lg; ctx.fillRect(-R, -R, R * 2, R * 2); }
-    ctx.restore();
-    ctx.strokeStyle = A.alpha(A.shade(base, 0.5), 0.5); ctx.lineWidth = R * 0.008; ctx.stroke();
-    ctx.restore();
-    if (lit) { ctx.save(); ctx.globalCompositeOperation = 'lighter'; A.glow(ctx, mx, my, R * 0.7, p.l, 0.45); ctx.restore(); }
-  }
-  function hub(ctx, inner) {
-    const R = inner * 0.92;
-    const g = ctx.createRadialGradient(-R * 0.3, -R * 0.4, R * 0.1, 0, 0, R); g.addColorStop(0, '#45474f'); g.addColorStop(1, '#17181c');
-    ctx.fillStyle = '#060608'; ctx.beginPath(); ctx.arc(0, 0, inner, 0, 7); ctx.fill();
-    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, R, 0, 7); ctx.fill();
-    // nome inciso
-    ctx.fillStyle = 'rgba(255,255,255,.35)'; ctx.font = `800 ${R * 0.16}px ${PP.FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('COLOR ECHO', 0, -R * 0.55);
-    // display LCD
-    const w = R * 0.95, h = R * 0.5;
-    ctx.fillStyle = '#0a0c08'; ctx.beginPath(); ctx.roundRect(-w / 2 - 3, -h / 2 - 3 + R * 0.02, w + 6, h + 6, 6); ctx.fill();
-    const lg = ctx.createLinearGradient(0, -h / 2, 0, h / 2); lg.addColorStop(0, '#8a9a5a'); lg.addColorStop(1, '#6f7e44');
-    ctx.fillStyle = lg; ctx.beginPath(); ctx.roundRect(-w / 2, -h / 2 + R * 0.02, w, h, 4); ctx.fill();
-    const txt = G.phase === 'fail' || G.phase === 'done' ? 'Err' : String(G.seq.length).padStart(2, '0');
-    ctx.font = `700 ${h * 0.78}px 'Courier New', monospace`; ctx.fillStyle = 'rgba(30,36,18,.15)'; ctx.fillText('88', 0, R * 0.04);
-    ctx.fillStyle = '#1e2412'; ctx.fillText(txt, 0, R * 0.04);
-    // spia di stato
-    const st = G.phase === 'input' ? '#4cff6a' : G.phase === 'show' ? '#ffb83a' : G.phase === 'fail' ? '#ff3a3a' : '#555';
-    ctx.fillStyle = st; ctx.beginPath(); ctx.arc(-w * 0.3, R * 0.55, R * 0.06, 0, 7); ctx.fill();
-    if (st !== '#555') A.glow(ctx, -w * 0.3, R * 0.55, R * 0.2, st, 0.5);
-    ctx.fillStyle = 'rgba(255,255,255,.45)'; ctx.font = `700 ${R * 0.11}px ${PP.FONT}`; ctx.textAlign = 'left'; ctx.fillText(G.phase === 'input' ? 'YOUR TURN' : G.phase === 'show' ? 'LISTEN' : '', -w * 0.2, R * 0.56);
-    // griglia altoparlante
-    ctx.fillStyle = 'rgba(0,0,0,.6)'; for (let k = 0; k < 5; k++) { ctx.beginPath(); ctx.arc(w * 0.18 + k * R * 0.08, R * 0.75, R * 0.02, 0, 7); ctx.fill(); }
-  }
-  function draw(ctx, W, H) {
-    if (!G) prep();
-    layout();
-    // tavolo in legno con luce calda
-    ctx.fillStyle = '#3a2416'; ctx.fillRect(0, 0, W, H);
-    ctx.fillStyle = A.pat(ctx, 'wood', { color: '#6a4026', scale: 0.8, rings: 0.2, warp: 0.3 }); ctx.fillRect(0, 0, W, H);
-    A.vignette(ctx, W, H, 0.65);
-    const { cx, cy, R } = geo, n = pads().length, inner = R * 0.36;
-    A.shadow(ctx, cx + R * 0.05, cy + R * 0.1, R * 1.05, R * 1.0, 0.6);
-    const S = Math.round(R * 2.3);
-    A.drawSprite(ctx, 'echoBody', cx - S / 2, cy - S / 2, S, S, bodySprite);
-    ctx.save(); ctx.translate(cx, cy);
-    for (let i = 0; i < n; i++) drawPad(ctx, i, n, R * 0.98, inner, G.lit === i || (G.flash > 0 && Math.floor(G.flash * 10) % 2 === 0), G.lit === i && G.phase === 'input');
-    hub(ctx, inner);
-    ctx.restore();
-    if (G.phase === 'fail' && G.wrong >= 0) { const a = -Math.PI / 2 + G.wrong * Math.PI * 2 / n; PP.text('✕', cx + Math.cos(a) * R * 0.67, cy + Math.sin(a) * R * 0.67, R * 0.25, '#fff', 'center', 900); }
-    // punteggio in alto
-    PP.text(`Best ${store.get(key(), 0)}`, 16, 28, 14, 'rgba(255,235,210,.8)', 'left', 800);
-    if (G.seq.length <= 1 && G.phase !== 'fail' && !frozen && !auto) PP.text(G.phase === 'input' ? 'Now repeat the sequence' + (modeOpt ? ' backwards' : '') : 'Watch and listen…', W / 2, H - 20, 15, '#ffe9c8', 'center', 800);
+  function render() {
+    if (!S) return;
+    var nm = names();
+    var turnText, countText;
+    if (mode === 'solo') {
+      turnText = S.over ? 'Game over'
+        : S.phase === 'show' || S.phase === 'intro' ? 'Listen'
+        : smode ? 'Echo backwards' : 'Your echo';
+      countText = (smode ? 'Reverse' : 'Classic') + ' · ' + pads().length + ' pads · Best ' + (store(bestKey()) || 0);
+    } else if (S.over) {
+      turnText = 'Game over';
+      countText = 'Chain ' + S.seq.length + ' · ' + pads().length + ' pads';
+    } else {
+      turnText = nm[S.turn] + (S.phase === 'add' ? ' adds' : ' echoes');
+      countText = 'Chain ' + S.seq.length + (S.phase === 'repeat' ? ' · ' + S.progress + '/' + S.seq.length : '') +
+        ' · ' + pads().length + ' pads';
+    }
+    hudTurn.textContent = turnText;
+    hudTurn.classList.toggle('p2', mode !== 'solo' && S.turn === 1 && !S.over);
+    hudCount.textContent = countText;
+    var note = '';
+    if (mode === 'cpu') note = LEVELS[level].label;
+    hudNote.textContent = note;
+    hudNote.classList.toggle('hidden', !note);
+    renderToy();
+    renderDots();
+    resignBtn.classList.toggle('hidden', S.over || S.phase === 'show' || S.phase === 'intro');
+    resignBtn.textContent = mode === 'solo' ? 'Give up' : 'Resign';
+    document.getElementById('hint').textContent = mode === 'solo'
+      ? 'Tap pads, arrow keys (4 pads) or 1–' + pads().length + '. No time limit.'
+      : 'Echo the whole chain from memory, then add one colour. Tap, arrows (4 pads) or 1–' + pads().length + '.';
   }
 
-  // ── INPUT ───────────────────────────────────────
-  function pointerDown(p) {
-    if (!G || auto) return;
-    const dx = p.x - geo.cx, dy = p.y - geo.cy, d = Math.hypot(dx, dy), n = pads().length;
-    if (d < geo.R * 0.36 || d > geo.R) return;
-    let a = Math.atan2(dy, dx) + Math.PI / 2 + Math.PI / n; a = (a % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2);
-    press(Math.floor(a / (Math.PI * 2 / n)));
+  /* ---------- screens ---------- */
+  var primaryFn = null, secondaryFn = null;
+  function showPanel(eyebrow, title, text, primary, pf, secondary, sf, kind) {
+    document.getElementById('ov-title').textContent = eyebrow;
+    document.getElementById('ov-name').textContent = title;
+    document.getElementById('ov-text').textContent = text;
+    var p = document.getElementById('ov-primary'), s = document.getElementById('ov-secondary');
+    p.textContent = primary; s.textContent = secondary;
+    primaryFn = pf; secondaryFn = sf; panelKind = kind || '';
+    overlayEl.classList.remove('hidden'); panelOpen = true;
+    p.focus();
   }
-  function keyDown(code) {
-    if (!G || auto) return;
-    const m4 = { ArrowUp: 0, ArrowRight: 1, ArrowDown: 2, ArrowLeft: 3 };
-    if (!padsOpt && code in m4) return press(m4[code]);
-    if (/^Digit[1-6]$/.test(code)) { const i = +code.slice(5) - 1; if (i < pads().length) press(i); }
+  function hidePanel() { overlayEl.classList.add('hidden'); panelOpen = false; panelKind = ''; paused = false; if (playing && S) render(); }
+  document.getElementById('ov-primary').addEventListener('click', function (e) { e.currentTarget.blur(); sClick(); if (primaryFn) primaryFn(); });
+  document.getElementById('ov-secondary').addEventListener('click', function (e) { e.currentTarget.blur(); sClick(); if (secondaryFn) secondaryFn(); });
+
+  function gameOverPanel() {
+    if (!S || !S.over || panelOpen) return;
+    var nm = names(), title, text = S.reason;
+    if (mode === 'solo') {
+      var best = store(bestKey()) || 0;
+      title = S.score > 0 && S.score >= best ? 'New record!' : 'Echo broken';
+      text += ' Best ' + (smode ? 'Reverse' : 'Classic') + ' (' + pads().length + ' pads): ' + best + ' steps.';
+    } else if (mode === 'duo') {
+      title = nm[S.winner] + ' wins!';
+      text += ' The chain reached ' + S.seq.length + '.';
+    } else {
+      title = S.winner === (mode === 'online' ? mySlot : 0) ? 'You win!' : (mode === 'cpu' ? 'Computer wins' : 'Rival wins');
+      text += ' The chain reached ' + S.seq.length + '.';
+      if (mode === 'cpu') {
+        var du = store('duel-' + level) || { w: 0, l: 0 };
+        text += ' Duels (' + LEVELS[level].label + '): ' + du.w + ' wins · ' + du.l + ' losses.';
+      }
+    }
+    showPanel('Game over', title, text, 'Play again', function () {
+      hidePanel();
+      if (mode === 'online') requestRematch();
+      else if (mode === 'solo') startSolo();
+      else {
+        var first = 1 - S.first;
+        startDuel(first);
+        setResult(first === 0
+          ? (mode === 'cpu' ? 'You start — add the first colour!' : 'Player 1 starts — add the first colour!')
+          : (mode === 'cpu' ? 'Computer adds the first colour.' : 'Player 2 starts — add the first colour!'));
+        render();
+      }
+    }, 'Main menu', openMenu, 'over');
+  }
+  function startLocal(m) {
+    leaveOnline();
+    mode = m; playing = true; paused = false;
+    startEl.classList.add('hidden');
+    stageEl.classList.remove('hidden'); hudEl.classList.remove('hidden');
+    hidePanel();
+    if (m === 'solo') startSolo();
+    else {
+      startDuel(0);
+      setResult(m === 'cpu' ? 'You start — add the first colour!' : 'Player 1 starts — add the first colour!');
+      render();
+    }
+  }
+  function openMenu() {
+    leaveOnline();
+    token++; timers = [];
+    playing = false; paused = false;
+    hidePanel();
+    stageEl.classList.add('hidden'); hudEl.classList.add('hidden');
+    startEl.classList.remove('hidden');
+    updateRecord();
+  }
+  function updateRecord() {
+    var parts = [];
+    var b = store(bestKey()) || 0;
+    if (b) parts.push('Solo best (' + (smode ? 'Reverse' : 'Classic') + ', ' + pads().length + ' pads): ' + b + ' steps');
+    var du = store('duel-' + level) || { w: 0, l: 0 };
+    if (du.w + du.l) parts.push('Duels vs Computer (' + LEVELS[level].label + '): ' + du.w + ' wins · ' + du.l + ' losses');
+    recordEl.textContent = parts.join('   ·   ');
+  }
+  function pauseGame() {
+    if (!playing || panelOpen || (S && S.over)) return;
+    if (mode === 'online') {
+      showPanel('Paused', 'Color Echo', 'Online games keep going — your rival can still play.', 'Resume', hidePanel, 'Leave game', openMenu, 'pause');
+    } else {
+      paused = true;
+      showPanel('Paused', 'Color Echo', hudTurn.textContent + ' · ' + hudCount.textContent,
+        'Resume', hidePanel, 'Main menu', openMenu, 'pause');
+    }
   }
 
-  function demo(n) {
-    padsOpt = n === 2 ? 1 : 0; modeOpt = 0; start(); frozen = true;
-    if (n === 1) { G.seq = [0, 2, 1, 3, 3, 0, 1]; G.phase = 'show'; G.lit = 1; }
-    else if (n === 2) { G.seq = [0, 4, 2, 5, 1, 3, 3, 0, 2, 1, 5, 4]; G.phase = 'input'; G.lit = 3; G.input = [0, 4, 2]; }
-    else { G.seq = [2, 0, 1, 3, 1, 2, 0, 0, 3, 2, 1]; G.phase = 'good'; G.flash = 0.4; G.lit = -1; G.score = 11; }
-  }
-
-  function icon(c, S) {
-    const g2 = G; G = { seq: [0, 1, 2], phase: 'show', lit: 0 };
-    const sv = padsOpt; padsOpt = 0;
-    c.fillStyle = '#1d1e24'; c.fillRect(0, 0, S, S);
-    c.save(); c.translate(S / 2, S / 2);
-    for (let i = 0; i < 4; i++) drawPad(c, i, 4, S * 0.47, S * 0.17, i === 0, false);
-    c.fillStyle = '#26272d'; c.beginPath(); c.arc(0, 0, S * 0.15, 0, 7); c.fill();
-    c.restore(); padsOpt = sv; G = g2;
-  }
-
-  PP.run({
-    id: GAME_ID,
-    title: 'Color Echo',
-    intro: 'The toy plays a sequence of lights and tones. Repeat it.\nEvery round adds one more step, and the pace gets quicker.',
-    stats: () => [{ label: 'Best', value: store.get(key(), 0), hi: true }, { label: 'Games', value: store.get('played', 0) }],
-    choices: () => [
-      { label: 'Mode', style: 'cards', value: modeOpt, onChange: i => { modeOpt = i; PP.showMain(); }, options: [{ label: 'Classic', desc: 'Repeat the sequence in order' }, { label: 'Reverse', desc: 'Play it back from the last note to the first' }] },
-      { label: 'Pads', options: ['4 pads', '6 pads'], value: padsOpt, onChange: i => { padsOpt = i; PP.showMain(); }, descs: ['The classic four colours', 'Six colours, much harder to remember'] },
-    ],
-    playLabel: 'Switch on',
-    pauseText: () => `Sequence of ${G.seq.length}`,
-    init() { padsOpt = store.get('pads', 0); modeOpt = store.get('mode', 0); },
-    start() { auto = false; frozen = false; store.set('pads', padsOpt); store.set('mode', modeOpt); start(); },
-    update, draw, pointerDown, keyDown, demo, icon,
+  /* ---------- input ---------- */
+  toyEl.addEventListener('pointerdown', function (e) {
+    var p = e.target.closest ? e.target.closest('[data-pad]') : null;
+    if (p) { e.preventDefault(); press(+p.dataset.pad); }
   });
+  toyEl.addEventListener('keydown', function (e) {
+    var p = e.target.closest ? e.target.closest('[data-pad]') : null;
+    if (p && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); press(+p.dataset.pad); }
+  });
+  resignBtn.addEventListener('click', function (e) { e.currentTarget.blur(); resign(); });
+  var symBtn = document.getElementById('btn-symbols');
+  function syncSymbols() { symBtn.setAttribute('aria-pressed', String(symbols)); }
+  symBtn.addEventListener('click', function (e) {
+    e.currentTarget.blur();
+    symbols = !symbols; store('symbols', symbols); syncSymbols(); sClick(); render();
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
+    if (e.key === 'Escape' || e.key.toLowerCase() === 'p') {
+      if (panelOpen && panelKind === 'pause') { hidePanel(); e.preventDefault(); return; }
+      if (playing && !panelOpen) { pauseGame(); e.preventDefault(); }
+      return;
+    }
+    if (!playing || panelOpen) return;
+    var arrows = { ArrowUp: 0, ArrowRight: 1, ArrowDown: 2, ArrowLeft: 3 };
+    if (!padsOpt && e.key in arrows) { e.preventDefault(); press(arrows[e.key]); }
+    else if (/^[1-6]$/.test(e.key)) press(+e.key - 1);
+    else if (e.key.toLowerCase() === 'l') symBtn.click();
+  });
+  function segWire(cls, attr, get, set) {
+    document.querySelectorAll('.seg-btn.' + cls).forEach(function (b) {
+      var val = +b.dataset[attr];
+      b.setAttribute('aria-pressed', String(val === get()));
+      b.addEventListener('click', function () {
+        set(val); sClick(); updateRecord();
+        document.querySelectorAll('.seg-btn.' + cls).forEach(function (x) {
+          x.setAttribute('aria-pressed', String(+x.dataset[attr] === val));
+        });
+        b.blur();
+      });
+    });
+  }
+  segWire('smode', 'smode', function () { return smode; }, function (v) { smode = v; store('mode', v); });
+  segWire('pads', 'pads', function () { return padsOpt; }, function (v) { padsOpt = v; store('pads', v); });
+  segWire('lvl', 'level', function () { return level; }, function (v) { level = v; store('level', v); });
+  document.getElementById('btn-solo').addEventListener('click', function (e) { e.currentTarget.blur(); sClick(); startLocal('solo'); });
+  document.getElementById('btn-cpu').addEventListener('click', function (e) { e.currentTarget.blur(); sClick(); startLocal('cpu'); });
+  document.getElementById('btn-duo').addEventListener('click', function (e) { e.currentTarget.blur(); sClick(); startLocal('duo'); });
+  document.getElementById('btn-online').addEventListener('click', function (e) {
+    e.currentTarget.blur(); sClick();
+    if (!window.PewPlayLobby) return;
+    window.PewPlayLobby.open({ game: GAME_ID, max: 2, title: 'Play online', gameTitle: 'Color Echo', onReady: startOnline, onCancel: openMenu });
+  });
+  document.getElementById('btn-pause').addEventListener('click', function (e) { e.currentTarget.blur(); pauseGame(); });
+  var soundBtn = document.getElementById('btn-sound');
+  function syncSound() { soundBtn.setAttribute('aria-pressed', String(!muted)); soundBtn.setAttribute('aria-label', muted ? 'Sound off' : 'Sound on'); }
+  soundBtn.addEventListener('click', function (e) { e.currentTarget.blur(); muted = !muted; store('muted', muted); syncSound(); if (!muted) sClick(); });
+  syncSound(); syncSymbols(); updateRecord();
+
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) {
+      hiddenSince = performance.now();
+      if (playing && mode !== 'online' && !panelOpen && !(S && S.over)) pauseGame();
+    } else hiddenSince = 0;
+  });
+  window.addEventListener('pagehide', leaveOnline);
+
+  /* ---------- main loop (timers + online heartbeat) ---------- */
+  var last = performance.now();
+  function frame(now) {
+    requestAnimationFrame(frame);
+    var dt = Math.min(0.05, (now - last) / 1000); last = now;
+    if (playing && (!paused || mode === 'online')) {
+      for (var i = timers.length - 1; i >= 0; i--) {
+        timers[i].t -= dt;
+        if (timers[i].t <= 0) { var fn = timers[i].fn; timers.splice(i, 1); fn(); }
+      }
+    }
+    if (mode === 'online' && room && playing) {
+      beatTimer -= dt;
+      if (beatTimer <= 0) { beatTimer = 2; try { room.setMine({ t: Date.now() }); } catch (e) {} }
+      var silent = (now - lastPeerSeen) / 1000;
+      if (silent > 30 && S && !S.over) { leftAlone('Your rival lost the connection or closed the game.'); lastPeerSeen = now; }
+      else if (silent > 9 && !panelOpen && S && !S.over && !waitingShown) {
+        waitingShown = true;
+        showPanel('Online', 'Waiting…', 'Waiting for your rival…', 'Keep waiting', hidePanel, 'Leave game', openMenu, 'waiting');
+      }
+      if (silent <= 9) { waitingShown = false; if (panelOpen && panelKind === 'waiting') hidePanel(); }
+      if (hiddenSince && now - hiddenSince > 15000) openMenu();
+    }
+  }
+  S = newState(0);
+  renderToy();
+  requestAnimationFrame(frame);
 })();
