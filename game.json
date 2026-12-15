@@ -1,9 +1,9 @@
 {
   "$schema": "https://raw.githubusercontent.com/pewplay/pewplay/main/schema/game.schema.json",
   "title": "Color Echo",
-  "description": "Watch the coloured pads light up and play their tones, then repeat the growing sequence from memory. Free memory game in your browser.",
-  "about": "Color Echo is a memory game played on a round electronic toy sitting on a wooden table. Its translucent plastic pads glow and chime one after another, and your job is to play the same sequence back. Every time you get it right, one more step is added and the tempo creeps up.\n\nEach colour has its own musical tone, so you can remember the pattern with your ears as well as your eyes. A little LCD screen in the middle counts the length of the sequence, and a status light tells you when it is your turn.\n\nFor a fresh challenge, switch to Reverse mode and play every sequence backwards, from the last note to the first. You can also add two extra pads: six colours and six tones make long sequences much harder to hold in your head. Your best score is saved separately for every combination of mode and pads.",
-  "howToPlay": "Watch and listen as the pads light up, then tap them in the same order. In Reverse mode, tap them in the opposite order. Each correct round adds one more step; one wrong pad ends the game.",
+  "description": "Watch the pads light up and sing, then echo the growing sequence — solo, or in a duel where you repeat the chain and add a colour. Free in your browser.",
+  "about": "Color Echo is a memory game played on a round electronic toy. Its translucent pads glow and chime one after another, and your job is to play the same sequence back. Every time you get it right, one more step is added and the tempo creeps up.\n\nEach colour has its own musical tone and its own symbol — circle, triangle, diamond, square, star, cross — so you can remember the pattern with your ears and eyes, never by colour alone. A little LCD screen in the middle counts the length of the sequence.\n\nSolo, you can switch to Reverse mode and play every sequence backwards, or add two extra pads: six colours make long sequences much harder to hold in your head. Your best score is saved separately for every combination of mode and pads.\n\nFor two players there is a duel: take turns repeating the whole chain from memory and adding one colour to it. The first player to press a wrong pad loses. Play against the computer (it can forget, too), against a friend on the same device, or online with a room code.",
+  "howToPlay": "Solo: watch and listen as the pads light up, then tap them in the same order — in Reverse mode, in the opposite order. Each correct round adds one more step; one wrong pad ends the game. Duel: on your turn, repeat the whole chain from memory, then tap one extra colour to add it. The first mistake loses.",
   "controls": [
     {
       "input": "Tap a pad",
@@ -18,6 +18,10 @@
       "action": "Play pads in clockwise order"
     },
     {
+      "input": "L",
+      "action": "Show or hide the pad symbols"
+    },
+    {
       "input": "Esc / P",
       "action": "Pause"
     }
@@ -26,6 +30,7 @@
     "Hum the tones along with the lights: melodies are easier to remember.",
     "Group long sequences into chunks of three or four.",
     "There is no time limit on your turn, so take a breath before you start.",
+    "In a duel, adding a colour your rival just played makes the chain easier to chunk — for both of you.",
     "In Reverse mode, repeat the sequence in your head before playing it backwards."
   ],
   "faq": [
@@ -38,8 +43,12 @@
       "answer": "No. You can take as long as you like between taps; only a wrong pad ends the game."
     },
     {
+      "question": "Can I play Color Echo with a friend?",
+      "answer": "Yes. In the duel you take turns repeating the chain and adding a colour, against the computer, on the same device, or online with a room code."
+    },
+    {
       "question": "Are scores saved?",
-      "answer": "Yes. Your best sequence is stored in your browser for each mode and number of pads."
+      "answer": "Yes. Your best solo sequence is stored in your browser for each mode and number of pads."
     }
   ],
   "category": "Casual",
@@ -48,16 +57,18 @@
     "sequence",
     "colors",
     "music",
-    "brain"
+    "brain",
+    "multiplayer",
+    "two players"
   ],
   "author": "PewPlay",
-  "playMode": "SinglePlayer",
+  "playMode": "Both",
   "orientation": "any",
-  "cover": "cover.jpg",
+  "cover": "cover.png",
   "screenshots": [
-    "screenshots/1.jpg",
-    "screenshots/2.jpg",
-    "screenshots/3.jpg"
+    "screenshots/1.png",
+    "screenshots/2.png",
+    "screenshots/3.png"
   ],
   "added": "2026-12-01",
   "draft": false
