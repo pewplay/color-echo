@@ -346,8 +346,54 @@
     if (!room || room.isHost || !S) return;
     if (msg.k === 'again') { againPeer = true; checkRematch(); }
   }
+  /* Firebase RTDB deletes null and empty arrays/objects and stores arrays
+     as numeric-keyed objects: normalize everything received in relay. */
+  function asArray(v) {
+    if (Array.isArray(v)) return v;
+    if (v && typeof v === 'object') {
+      var out = [];
+      Object.keys(v).forEach(function (k) { if (/^\d+$/.test(k)) out[+k] = v[k]; });
+      return out;
+    }
+    return [];
+  }
+  function asInt(v, dflt) { return typeof v === 'number' && isFinite(v) ? Math.floor(v) : dflt; }
+  function normalizeSnapshot(snap) {
+    snap.seqNo = asInt(snap.seqNo, 0);
+    snap.gameNo = asInt(snap.gameNo, 0);
+    snap.padsOpt = snap.padsOpt ? 1 : 0;
+    var nPads = snap.padsOpt ? 6 : 4;
+    snap.seq = asArray(snap.seq).map(function (v) {
+      v = asInt(v, 0);
+      return v >= 0 && v < nPads ? v : 0;
+    });
+    snap.turn = snap.turn === 1 ? 1 : 0;
+    snap.first = snap.first === 1 ? 1 : 0;
+    if (['add', 'repeat', 'over'].indexOf(snap.phase) < 0) snap.phase = 'add';
+    snap.progress = Math.max(0, asInt(snap.progress, 0));
+    snap.pressNo = Math.max(0, asInt(snap.pressNo, 0));
+    if (snap.lastPress && typeof snap.lastPress === 'object') {
+      var lp = asInt(snap.lastPress.pad, -1);
+      snap.lastPress = {
+        pad: lp >= 0 && lp < nPads ? lp : -1,
+        by: snap.lastPress.by === 1 ? 1 : 0,
+        kind: snap.lastPress.kind === 'add' ? 'add' : 'repeat',
+        n: Math.max(0, asInt(snap.lastPress.n, 0))
+      };
+      if (snap.lastPress.pad < 0) snap.lastPress = null;
+    } else snap.lastPress = null;
+    snap.over = !!snap.over;
+    snap.winner = snap.winner === 0 || snap.winner === 1 ? snap.winner : -1;
+    snap.reason = typeof snap.reason === 'string' ? snap.reason : '';
+    var wp = asInt(snap.wrong, -1), ep = asInt(snap.expected, -1);
+    snap.wrong = wp >= 0 && wp < nPads ? wp : -1;
+    snap.expected = ep >= 0 && ep < nPads ? ep : -1;
+    return snap;
+  }
   function applySnapshot(snap) {
-    if (!snap || snap.seqNo <= appliedSeq) return;
+    if (!snap || typeof snap !== 'object') return;
+    snap = normalizeSnapshot(snap);
+    if (snap.seqNo <= appliedSeq) return;
     if (room && room.isHost) { appliedSeq = snap.seqNo; return; }
     appliedSeq = snap.seqNo;
     var wasOver = S && S.over;
