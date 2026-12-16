@@ -52,6 +52,7 @@ const logs = [];
   const info = async p => p.evaluate(() => ({
     hudTurn: document.getElementById('hud-turn').textContent,
     hudCount: document.getElementById('hud-count').textContent,
+    chain: document.getElementById('sb-chain').textContent,
     result: document.getElementById('result').textContent,
     pads: document.querySelectorAll('[data-pad]').length,
     panel: !document.getElementById('overlay').classList.contains('hidden'),
@@ -60,13 +61,13 @@ const logs = [];
   }));
   const show = async label => {
     const h = await info(host), g = await info(guest);
-    console.log(label, 'HOST', h.hudTurn, '|', h.hudCount, '|', h.result, '|| GUEST', g.hudTurn, '|', g.hudCount, '|', g.result);
+    console.log(label, 'HOST', h.hudTurn, '| chain', h.chain, '|', h.hudCount, '|', h.result, '|| GUEST', g.hudTurn, '| chain', g.chain, '|', g.hudCount, '|', g.result);
   };
   await show('join');
   const j = await info(guest), jh = await info(host);
-  const joinOk = /Rival adds/.test(j.hudTurn) && /Chain 0/.test(j.hudCount) && j.pads === 4
+  const joinOk = /Rival adds/.test(j.hudTurn) && j.chain === '0' && j.pads === 4
     && /Rival adds/.test(j.result)
-    && /You adds/.test(jh.hudTurn) && /Chain 0/.test(jh.hudCount);
+    && /You add/.test(jh.hudTurn) && jh.chain === '0';
   console.log('join ok', joinOk);
 
   async function press(p, pad, label) {
@@ -79,14 +80,14 @@ const logs = [];
   if (ok1) {
     await press(host, 0, 'h add0');
     let g = await info(guest);
-    ok1 = /You echoes/.test(g.hudTurn) && /Chain 1/.test(g.hudCount) && /Your turn: echo 1 step/.test(g.result);
+    ok1 = /You echo/.test(g.hudTurn) && g.chain === '1' && /Your turn: echo 1 step/.test(g.result);
     console.log('guest turn chain1 ok', ok1);
   }
   if (ok1) {
     await press(guest, 0, 'g echo0');
     await press(guest, 1, 'g add1');
     const h = await info(host);
-    ok1 = /You echoes/.test(h.hudTurn) && /Chain 2/.test(h.hudCount);
+    ok1 = /You echo/.test(h.hudTurn) && h.chain === '2';
     console.log('host turn chain2 ok', ok1);
   }
   if (ok1) {
@@ -94,7 +95,7 @@ const logs = [];
     await press(host, 1, 'h echo1');
     await press(host, 2, 'h add2');
     const g = await info(guest);
-    ok1 = /You echoes/.test(g.hudTurn) && /Chain 3/.test(g.hudCount);
+    ok1 = /You echo/.test(g.hudTurn) && g.chain === '3';
     console.log('guest turn chain3 ok', ok1);
   }
   if (ok1) {
@@ -103,7 +104,7 @@ const logs = [];
     const h = await info(host), g = await info(guest);
     await show('m1 over');
     ok1 = h.panel && g.panel && h.ovName === 'You win!' && g.ovName === 'Rival wins'
-      && /Chain 3/.test(h.hudCount) && /Chain 3/.test(g.hudCount)
+      && h.chain === '3' && g.chain === '3'
       && /chain reached 3/.test(h.ovText) && /chain reached 3/.test(g.ovText);
     console.log('match1 ok', ok1, h.ovName, '/', g.ovName);
   }
@@ -117,9 +118,9 @@ const logs = [];
     for (let i = 0; i < 40 && !started; i++) {
       const h = await info(host), g = await info(guest);
       started = !h.panel && !g.panel
-        && /You adds/.test(g.hudTurn) && /Chain 0/.test(g.hudCount)
+        && /You add/.test(g.hudTurn) && g.chain === '0'
         && /You start — add the first colour/.test(g.result)
-        && /Rival adds/.test(h.hudTurn) && /Chain 0/.test(h.hudCount);
+        && /Rival adds/.test(h.hudTurn) && h.chain === '0';
       if (!started) await sleep(250);
     }
     await show('rematch');
@@ -128,12 +129,12 @@ const logs = [];
       // guest aggiunge 3; host echeggia 3 aggiunge 2; guest sbaglia (0 invece di 3) -> host vince
       await press(guest, 3, 'g add3');
       let h = await info(host);
-      ok2 = /You echoes/.test(h.hudTurn) && /Chain 1/.test(h.hudCount);
+      ok2 = /You echo/.test(h.hudTurn) && h.chain === '1';
       if (ok2) {
         await press(host, 3, 'h echo3');
         await press(host, 2, 'h add2');
         const g = await info(guest);
-        ok2 = /You echoes/.test(g.hudTurn) && /Chain 2/.test(g.hudCount);
+        ok2 = /You echo/.test(g.hudTurn) && g.chain === '2';
       }
       if (ok2) {
         await press(guest, 0, 'g wrong2');

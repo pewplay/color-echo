@@ -3,12 +3,11 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#15161c">
+  <meta name="theme-color" content="#f6e3c2">
   <title>Color Echo</title>
   <script src="ui/pewplay-theme.js"></script>
   <link rel="stylesheet" href="ui/pewplay-ui.css">
   <link rel="stylesheet" href="style.css">
-  <link rel="stylesheet" href="ui/pewplay-estetica.css">
 </head>
 <body>
   <!-- Original PewPlay marks: every pad carries its own symbol
@@ -33,11 +32,27 @@
   </svg>
 
   <main id="app">
-    <div id="hud" class="hidden" aria-live="polite">
-      <span id="hud-turn" class="chip turn"></span>
-      <span id="hud-count" class="chip"></span>
-      <span id="hud-note" class="chip hidden"></span>
+    <div id="hud-mode" class="hidden">
+      <div class="mode-name" id="hud-mode-name">Solo</div>
+      <div class="mode-sub" id="hud-note"></div>
     </div>
+
+    <div id="scoreboard" class="hidden" aria-live="off">
+      <div class="sb-side turn-side">
+        <div class="sb-name">Turn</div>
+        <div class="sb-turn" id="hud-turn"></div>
+      </div>
+      <div class="sb-mid">
+        <span class="sb-mid-label">Chain</span>
+        <span class="sb-chain" id="sb-chain">0</span>
+      </div>
+      <div class="sb-side count-side">
+        <div class="sb-name">Echo</div>
+        <div class="sb-count" id="hud-count"></div>
+      </div>
+    </div>
+
+    <div id="ping" class="hidden"><span class="dot">●</span> <span id="ping-ms">– ms</span></div>
 
     <section id="stage" class="hidden" aria-label="Color Echo toy">
       <p id="result" aria-live="polite"></p>
@@ -53,7 +68,10 @@
     </section>
 
     <div class="topbar">
-      <button id="btn-pause" class="pp-iconbtn" type="button" aria-label="Pause">
+      <button id="btn-fullscreen" class="pp-iconbtn" type="button" aria-label="Enter fullscreen">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <button id="btn-pause" class="pp-iconbtn hidden" type="button" aria-label="Pause">
         <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1.5"/><rect x="14" y="5" width="4" height="14" rx="1.5"/></svg>
       </button>
       <button id="btn-sound" class="pp-iconbtn" type="button" aria-label="Sound on" aria-pressed="true">
@@ -67,12 +85,12 @@
           <svg class="pp-icon" viewBox="0 0 100 100" aria-hidden="true"><use href="#i-toy"/></svg>
           <div>
             <h1 id="start-title" class="pp-start-title">Color Echo</h1>
-            <p class="pp-start-lead">Watch the pads light up and sing, then echo the sequence. In a duel you repeat the whole chain from memory and add one colour — first mistake loses.</p>
+            <p class="pp-start-lead">Watch the pads light up and sing, then echo the sequence. In a duel you repeat the whole chain from memory and add one colour — first mistake loses. The red button top-right is fullscreen.</p>
           </div>
         </header>
         <div class="pp-modes">
           <article class="pp-mode">
-            <svg class="pp-mode-art" preserveAspectRatio="xMidYMid slice" viewBox="0 0 160 90" aria-hidden="true"><rect width="160" height="90" fill="#15161c"/><circle cx="80" cy="45" r="38" fill="#1d1e24"/><path d="M80 11a34 34 0 0 1 24 10L91 34a15 15 0 0 0-11-5z" fill="#1fa34a"/><path d="M104 21a34 34 0 0 1 0 48L91 56a15 15 0 0 0 0-22z" fill="#c81e28"/><path d="M104 69a34 34 0 0 1-48 0l13-13a15 15 0 0 0 22 0z" fill="#2a5fd0"/><path d="M56 69a34 34 0 0 1 0-48l13 13a15 15 0 0 0 0 22z" fill="#e8b40e"/><circle cx="80" cy="45" r="12" fill="#26272d"/><rect x="72" y="41" width="16" height="8" rx="2" fill="#7e8f4e"/></svg>
+            <svg class="pp-mode-art" preserveAspectRatio="xMidYMid meet" viewBox="0 0 160 90" aria-hidden="true"><rect width="160" height="90" fill="#f6e3c2"/><circle cx="80" cy="45" r="38" fill="#1d1e24"/><path d="M80 11a34 34 0 0 1 24 10L91 34a15 15 0 0 0-11-5z" fill="#1fa34a"/><path d="M104 21a34 34 0 0 1 0 48L91 56a15 15 0 0 0 0-22z" fill="#c81e28"/><path d="M104 69a34 34 0 0 1-48 0l13-13a15 15 0 0 0 22 0z" fill="#2a5fd0"/><path d="M56 69a34 34 0 0 1 0-48l13 13a15 15 0 0 0 0 22z" fill="#e8b40e"/><circle cx="80" cy="45" r="12" fill="#26272d"/><rect x="72" y="41" width="16" height="8" rx="2" fill="#7e8f4e"/></svg>
             <h2 class="pp-mode-title">Solo</h2>
             <p class="pp-mode-text">The toy plays a growing sequence, you echo it. Reverse plays it backwards.</p>
             <div class="pp-seg" role="group" aria-label="Solo mode">
@@ -86,7 +104,7 @@
             <button id="btn-solo" class="pp-btn primary" type="button">Switch on</button>
           </article>
           <article class="pp-mode">
-            <svg class="pp-mode-art" preserveAspectRatio="xMidYMid slice" viewBox="0 0 160 90" aria-hidden="true"><rect width="160" height="90" fill="#15161c"/><circle cx="62" cy="45" r="32" fill="#1d1e24"/><path d="M62 17a28 28 0 0 1 20 8L71 36a13 13 0 0 0-9-4z" fill="#7dff9c"/><path d="M82 25a28 28 0 0 1 0 40L71 54a13 13 0 0 0 0-18z" fill="#c81e28"/><path d="M82 65a28 28 0 0 1-40 0l11-11a13 13 0 0 0 18 0z" fill="#2a5fd0"/><path d="M42 65a28 28 0 0 1 0-40l11 11a13 13 0 0 0 0 18z" fill="#e8b40e"/><circle cx="62" cy="45" r="10" fill="#26272d"/><g font-family="system-ui,sans-serif" font-size="15" font-weight="900"><circle cx="122" cy="34" r="11" fill="#ff7a59"/><text x="122" y="39" text-anchor="middle" fill="#fff">●</text><rect x="111" y="52" width="22" height="22" rx="5" fill="#2ec4b6"/><text x="122" y="68" text-anchor="middle" fill="#fff">■</text></g></svg>
+            <svg class="pp-mode-art" preserveAspectRatio="xMidYMid meet" viewBox="0 0 160 90" aria-hidden="true"><rect width="160" height="90" fill="#f6e3c2"/><circle cx="62" cy="45" r="32" fill="#1d1e24"/><path d="M62 17a28 28 0 0 1 20 8L71 36a13 13 0 0 0-9-4z" fill="#7dff9c"/><path d="M82 25a28 28 0 0 1 0 40L71 54a13 13 0 0 0 0-18z" fill="#c81e28"/><path d="M82 65a28 28 0 0 1-40 0l11-11a13 13 0 0 0 18 0z" fill="#2a5fd0"/><path d="M42 65a28 28 0 0 1 0-40l11 11a13 13 0 0 0 0 18z" fill="#e8b40e"/><circle cx="62" cy="45" r="10" fill="#26272d"/><g font-family="system-ui,sans-serif" font-size="15" font-weight="900"><circle cx="122" cy="34" r="11" fill="#ff7a59"/><text x="122" y="39" text-anchor="middle" fill="#fff">●</text><rect x="111" y="52" width="22" height="22" rx="5" fill="#2ec4b6"/><text x="122" y="68" text-anchor="middle" fill="#fff">■</text></g></svg>
             <h2 class="pp-mode-title">vs Computer</h2>
             <p class="pp-mode-text">Duel: repeat the chain, add a colour. The computer can forget too.</p>
             <div class="pp-seg" role="group" aria-label="Difficulty">
@@ -97,15 +115,15 @@
             <button id="btn-cpu" class="pp-btn primary" type="button">Play duel</button>
           </article>
           <article class="pp-mode">
-            <svg class="pp-mode-art" preserveAspectRatio="xMidYMid slice" viewBox="0 0 160 90" aria-hidden="true"><rect width="160" height="90" fill="#15161c"/><circle cx="80" cy="45" r="34" fill="#1d1e24"/><path d="M80 15a30 30 0 0 1 21 9L90 35a14 14 0 0 0-10-5z" fill="#1fa34a"/><path d="M101 24a30 30 0 0 1 0 42L90 55a14 14 0 0 0 0-20z" fill="#ff7a7a"/><path d="M101 66a30 30 0 0 1-42 0l11-11a14 14 0 0 0 20 0z" fill="#2a5fd0"/><path d="M59 66a30 30 0 0 1 0-42l11 11a14 14 0 0 0 0 20z" fill="#e8b40e"/><circle cx="80" cy="45" r="11" fill="#26272d"/><g font-family="system-ui,sans-serif" font-size="11" font-weight="800"><circle cx="24" cy="76" r="9" fill="#ff7a59"/><text x="24" y="80" text-anchor="middle" fill="#fff">1</text><rect x="127" y="67" width="18" height="18" rx="4" fill="#2ec4b6"/><text x="136" y="80" text-anchor="middle" fill="#fff">2</text></g></svg>
+            <svg class="pp-mode-art" preserveAspectRatio="xMidYMid meet" viewBox="0 0 160 90" aria-hidden="true"><rect width="160" height="90" fill="#f6e3c2"/><circle cx="80" cy="45" r="34" fill="#1d1e24"/><path d="M80 15a30 30 0 0 1 21 9L90 35a14 14 0 0 0-10-5z" fill="#1fa34a"/><path d="M101 24a30 30 0 0 1 0 42L90 55a14 14 0 0 0 0-20z" fill="#ff7a7a"/><path d="M101 66a30 30 0 0 1-42 0l11-11a14 14 0 0 0 20 0z" fill="#2a5fd0"/><path d="M59 66a30 30 0 0 1 0-42l11 11a14 14 0 0 0 0 20z" fill="#e8b40e"/><circle cx="80" cy="45" r="11" fill="#26272d"/><g font-family="system-ui,sans-serif" font-size="11" font-weight="800"><circle cx="24" cy="76" r="9" fill="#ff7a59"/><text x="24" y="80" text-anchor="middle" fill="#fff">1</text><rect x="127" y="67" width="18" height="18" rx="4" fill="#2ec4b6"/><text x="136" y="80" text-anchor="middle" fill="#fff">2</text></g></svg>
             <h2 class="pp-mode-title">2 players</h2>
             <p class="pp-mode-text">Take turns on this device: echo the chain, then add one colour.</p>
             <button id="btn-duo" class="pp-btn primary" type="button">Play</button>
           </article>
           <article class="pp-mode">
-            <svg class="pp-mode-art" preserveAspectRatio="xMidYMid slice" viewBox="0 0 160 90" aria-hidden="true"><rect width="160" height="90" fill="#15161c"/><circle cx="80" cy="48" r="32" fill="#1d1e24"/><path d="M80 20a28 28 0 0 1 20 8L89 39a13 13 0 0 0-9-4z" fill="#1fa34a"/><path d="M100 28a28 28 0 0 1 0 40L89 57a13 13 0 0 0 0-18z" fill="#c81e28"/><path d="M100 68a28 28 0 0 1-40 0l11-11a13 13 0 0 0 18 0z" fill="#8ab8ff"/><path d="M60 68a28 28 0 0 1 0-40l11 11a13 13 0 0 0 0 18z" fill="#e8b40e"/><circle cx="80" cy="48" r="10" fill="#26272d"/><path d="M64 16a22 22 0 0 1 32 0M70 22a13 13 0 0 1 20 0" fill="none" stroke="#a78bfa" stroke-width="3" stroke-linecap="round"/></svg>
+            <svg class="pp-mode-art" preserveAspectRatio="xMidYMid meet" viewBox="0 0 160 90" aria-hidden="true"><rect width="160" height="90" fill="#f6e3c2"/><circle cx="80" cy="48" r="32" fill="#1d1e24"/><path d="M80 20a28 28 0 0 1 20 8L89 39a13 13 0 0 0-9-4z" fill="#1fa34a"/><path d="M100 28a28 28 0 0 1 0 40L89 57a13 13 0 0 0 0-18z" fill="#c81e28"/><path d="M100 68a28 28 0 0 1-40 0l11-11a13 13 0 0 0 18 0z" fill="#8ab8ff"/><path d="M60 68a28 28 0 0 1 0-40l11 11a13 13 0 0 0 0 18z" fill="#e8b40e"/><circle cx="80" cy="48" r="10" fill="#26272d"/><path d="M64 16a22 22 0 0 1 32 0M70 22a13 13 0 0 1 20 0" fill="none" stroke="#1fa34a" stroke-width="3" stroke-linecap="round"/></svg>
             <h2 class="pp-mode-title">Online</h2>
-            <p class="pp-mode-text">Echo and add against a friend with a room code, or a quick match.</p>
+            <p class="pp-mode-text">Echo and add against a friend with a room code, or a quick match. Ping sits bottom-left.</p>
             <button id="btn-online" class="pp-btn primary" type="button">Play online</button>
           </article>
         </div>
@@ -133,6 +151,5 @@
   <script src="multiplayer/pewplay-mp.js"></script>
   <script src="multiplayer/pewplay-lobby.js"></script>
   <script src="game.js"></script>
-  <script src="ui/pewplay-estetica.js"></script>
 </body>
 </html>

@@ -1,5 +1,8 @@
 'use strict';
-/* Color Echo by PewPlay — original PewPlay game, revised shell.
+/* Color Echo by PewPlay — original PewPlay game, deep-redone shell: the
+   toy on a warm wooden table, mode panel top-left, big chain scoreboard
+   top-centre, red fullscreen top-right (also in the menu), mini ping
+   bottom-left online only.
    Kept from the original: the round toy with 4 or 6 translucent pads,
    each pad's colour and tone, Classic and Reverse solo modes, the
    playback tempo (0.62s a step, quicker as the sequence grows), one
@@ -270,6 +273,7 @@
   function verb(p, base) {
     /* "You echo / forgot" vs "Rival echoes / forgot" — only echo varies. */
     if (base === 'echoes') return names()[p] === 'You' ? ' echo' : ' echoes';
+    if (base === 'adds') return names()[p] === 'You' ? ' add' : ' adds';
     if (base === 'echoed') return ' echoed';
     return ' forgot';
   }
@@ -456,7 +460,7 @@
     stateSeq = 0; appliedSeq = 0; gameNo = 0; seenPress = 0; waitingShown = false;
     lastPeerSeen = performance.now(); lastPeerBeat = 0; beatTimer = 0;
     startEl.classList.add('hidden');
-    stageEl.classList.remove('hidden'); hudEl.classList.remove('hidden');
+    stageEl.classList.remove('hidden'); setHudVisible(true);
     hidePanel();
     startDuel(0);                       // host adds first in game one
     setResult(mySlot === 0 ? 'You start — add the first colour!' : 'Rival adds the first colour.');
@@ -494,10 +498,43 @@
   /* ---------- rendering ---------- */
   var startEl = document.getElementById('start');
   var stageEl = document.getElementById('stage');
-  var hudEl = document.getElementById('hud');
+  var hudModeEl = document.getElementById('hud-mode');
+  var hudModeName = document.getElementById('hud-mode-name');
+  var scoreboardEl = document.getElementById('scoreboard');
+  var sbChain = document.getElementById('sb-chain');
   var hudTurn = document.getElementById('hud-turn');
   var hudCount = document.getElementById('hud-count');
   var hudNote = document.getElementById('hud-note');
+  var pingEl = document.getElementById('ping');
+  var pingMs = document.getElementById('ping-ms');
+  var pingRtt = null, pingAt = 0;
+  function setHudVisible(v) {
+    hudModeEl.classList.toggle('hidden', !v);
+    scoreboardEl.classList.toggle('hidden', !v);
+    document.getElementById('btn-pause').classList.toggle('hidden', !v);
+    if (!v) { pingEl.classList.add('hidden'); pingRtt = null; }
+  }
+  function syncPing() {
+    var show = playing && mode === 'online' && pingRtt !== null && pingRtt !== undefined;
+    pingEl.classList.toggle('hidden', !show);
+    if (show) {
+      var ms = Math.round(pingRtt);
+      pingMs.textContent = ms + ' ms';
+      pingEl.className = ms <= 100 ? '' : ms <= 200 ? 'warn' : 'bad';
+    }
+  }
+  function pollPing(now) {
+    if (!room || mode !== 'online' || !playing) return;
+    if (now - pingAt < 2000) return;
+    pingAt = now;
+    if (!room.netStats) { pingRtt = null; syncPing(); return; }
+    var r = room;
+    r.netStats().then(function (st) {
+      if (room !== r) return;
+      pingRtt = st && st.rtt !== null && st.rtt !== undefined ? st.rtt : null;
+      syncPing();
+    }).catch(function () { pingRtt = null; syncPing(); });
+  }
   var resultEl = document.getElementById('result');
   var toyEl = document.getElementById('toy');
   var dotsEl = document.getElementById('dots');
@@ -522,6 +559,7 @@
       '<stop offset="0%" stop-color="#3a3c44"/><stop offset="80%" stop-color="#1d1e24"/>' +
       '<stop offset="100%" stop-color="#0c0c10"/></radialGradient></defs>';
     h += '<circle cx="200" cy="200" r="198" fill="url(#body)"/>';
+    h += '<circle cx="200" cy="200" r="192" fill="none" stroke="rgba(255,248,236,.14)" stroke-width="2"/>';
     for (var i = 0; i < n; i++) {
       var p = P[i];
       var cls = 'pad' + (litPad === i ? ' lit' : '') +
@@ -536,8 +574,19 @@
           '" font-size="' + (n === 4 ? 44 : 36) + '" fill="rgba(255,255,255,.92)">' + p.sym + '</text>';
       }
     }
+    /* glossy sheen across the pads, screws on the rim */
+    h += '<ellipse cx="150" cy="105" rx="150" ry="62" fill="rgba(255,255,255,.10)" transform="rotate(-24 150 105)" pointer-events="none"/>';
+    for (var k = 0; k < 4; k++) {
+      var sa = Math.PI / 4 + k * Math.PI / 2;
+      h += '<circle cx="' + (200 + 190 * Math.cos(sa)).toFixed(1) + '" cy="' + (200 + 190 * Math.sin(sa)).toFixed(1) +
+        '" r="4.5" fill="#45464e" stroke="#101014" stroke-width="1.5" pointer-events="none"/>';
+    }
     /* hub with LCD */
     h += '<circle cx="200" cy="200" r="72" fill="#26272d"/>';
+    h += '<circle cx="200" cy="200" r="72" fill="none" stroke="rgba(255,248,236,.16)" stroke-width="2"/>';
+    for (var d = 0; d < 5; d++) {
+      h += '<circle cx="' + (176 + d * 12) + '" cy="256" r="2.6" fill="rgba(255,248,236,.28)"/>';
+    }
     h += '<text x="200" y="162" text-anchor="middle" font-size="15" font-weight="800" ' +
       'letter-spacing="2" fill="rgba(255,255,255,.4)">COLOR ECHO</text>';
     h += '<rect x="158" y="176" width="84" height="42" rx="6" fill="#7e8f4e"/>';
@@ -574,22 +623,28 @@
       turnText = S.over ? 'Game over'
         : S.phase === 'show' || S.phase === 'intro' ? 'Listen'
         : smode ? 'Echo backwards' : 'Your echo';
-      countText = (smode ? 'Reverse' : 'Classic') + ' · ' + pads().length + ' pads · Best ' + (store(bestKey()) || 0);
+      countText = S.phase === 'repeat' ? S.progress + ' / ' + S.seq.length + ' echoed'
+        : 'Best ' + (store(bestKey()) || 0) + ' steps';
     } else if (S.over) {
       turnText = 'Game over';
-      countText = 'Chain ' + S.seq.length + ' · ' + pads().length + ' pads';
+      countText = 'Chain of ' + S.seq.length;
     } else {
-      turnText = nm[S.turn] + (S.phase === 'add' ? ' adds' : ' echoes');
-      countText = 'Chain ' + S.seq.length + (S.phase === 'repeat' ? ' · ' + S.progress + '/' + S.seq.length : '') +
-        ' · ' + pads().length + ' pads';
+      turnText = nm[S.turn] + verb(S.turn, S.phase === 'add' ? 'adds' : 'echoes');
+      countText = S.phase === 'repeat' ? S.progress + ' / ' + S.seq.length + ' echoed'
+        : 'Add one colour';
     }
     hudTurn.textContent = turnText;
-    hudTurn.classList.toggle('p2', mode !== 'solo' && S.turn === 1 && !S.over);
     hudCount.textContent = countText;
-    var note = '';
-    if (mode === 'cpu') note = LEVELS[level].label;
-    hudNote.textContent = note;
-    hudNote.classList.toggle('hidden', !note);
+    sbChain.textContent = S.seq.length;
+    hudModeName.textContent = mode === 'solo' ? 'Solo · ' + (smode ? 'Reverse' : 'Classic')
+      : mode === 'cpu' ? 'vs Computer'
+      : mode === 'duo' ? '2 players' : 'Online';
+    hudNote.textContent = pads().length + ' pads' +
+      (mode === 'cpu' ? ' · ' + LEVELS[level].label
+        : mode === 'solo' ? ' · best ' + (store(bestKey()) || 0)
+        : mode === 'online' ? ' · echo, then add one'
+        : ' · echo, then add one');
+    syncPing();
     renderToy();
     renderDots();
     resignBtn.classList.toggle('hidden', S.over || S.phase === 'show' || S.phase === 'intro');
@@ -651,7 +706,7 @@
     leaveOnline();
     mode = m; playing = true; paused = false;
     startEl.classList.add('hidden');
-    stageEl.classList.remove('hidden'); hudEl.classList.remove('hidden');
+    stageEl.classList.remove('hidden'); setHudVisible(true);
     hidePanel();
     if (m === 'solo') startSolo();
     else {
@@ -665,7 +720,7 @@
     token++; timers = [];
     playing = false; paused = false;
     hidePanel();
-    stageEl.classList.add('hidden'); hudEl.classList.add('hidden');
+    stageEl.classList.add('hidden'); setHudVisible(false);
     startEl.classList.remove('hidden');
     updateRecord();
   }
@@ -706,6 +761,7 @@
   });
   document.addEventListener('keydown', function (e) {
     if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
+    if (e.key === 'Escape' && fsElement()) return; /* Esc exits fullscreen, no pause */
     if (e.key === 'Escape' || e.key.toLowerCase() === 'p') {
       if (panelOpen && panelKind === 'pause') { hidePanel(); e.preventDefault(); return; }
       if (playing && !panelOpen) { pauseGame(); e.preventDefault(); }
@@ -747,6 +803,33 @@
   soundBtn.addEventListener('click', function (e) { e.currentTarget.blur(); muted = !muted; store('muted', muted); syncSound(); if (!muted) sClick(); });
   syncSound(); syncSymbols(); updateRecord();
 
+  /* fullscreen: red button inside the game, also in the menu.
+     Safari iPhone has no element fullscreen: button stays hidden.
+     If the request is refused (iframe without allowfullscreen) hide it. */
+  var btnFs = document.getElementById('btn-fullscreen');
+  function fsElement() { return document.fullscreenElement || document.webkitFullscreenElement || null; }
+  function fsSupported() {
+    var el = document.documentElement;
+    return !!((document.fullscreenEnabled || document.webkitFullscreenEnabled) &&
+              (el.requestFullscreen || el.webkitRequestFullscreen));
+  }
+  function syncFs() { btnFs.setAttribute('aria-label', fsElement() ? 'Exit fullscreen' : 'Enter fullscreen'); }
+  if (!fsSupported()) btnFs.classList.add('hidden');
+  document.addEventListener('fullscreenchange', syncFs);
+  document.addEventListener('webkitfullscreenchange', syncFs);
+  btnFs.addEventListener('click', function () {
+    btnFs.blur(); sClick();
+    try {
+      var pr;
+      if (fsElement()) pr = document.exitFullscreen ? document.exitFullscreen() : document.webkitExitFullscreen();
+      else {
+        var el = document.documentElement;
+        pr = el.requestFullscreen ? el.requestFullscreen() : el.webkitRequestFullscreen();
+      }
+      if (pr && pr.catch) pr.catch(function () { btnFs.classList.add('hidden'); });
+    } catch (err) { btnFs.classList.add('hidden'); }
+  });
+
   document.addEventListener('visibilitychange', function () {
     if (document.hidden) {
       hiddenSince = performance.now();
@@ -767,6 +850,7 @@
       }
     }
     if (mode === 'online' && room && playing) {
+      pollPing(now);
       beatTimer -= dt;
       if (beatTimer <= 0) { beatTimer = 2; try { room.setMine({ t: Date.now() }); } catch (e) {} }
       var silent = (now - lastPeerSeen) / 1000;

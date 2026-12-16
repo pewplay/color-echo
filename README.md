@@ -6,7 +6,7 @@ Watch the pads light up and sing, then echo the growing sequence — solo, or in
 
 ## How to play
 
-Solo: watch and listen as the pads light up, then tap them in the same order — in Reverse mode, in the opposite order. Each correct round adds one more step; one wrong pad ends the game. Duel: on your turn, repeat the whole chain from memory, then tap one extra colour to add it. The first mistake loses.
+Solo: watch and listen as the pads light up, then tap them in the same order — in Reverse mode, in the opposite order. Each correct round adds one more step; one wrong pad ends the game. Duel: on your turn, repeat the whole chain from memory, then tap one extra colour to add it. The first mistake loses. The chain length and turn sit big at the top, the mode is named top-left, the red button top-right is fullscreen, and online your ping shows bottom-left.
 
 | Input | Action |
 |---|---|
@@ -14,7 +14,8 @@ Solo: watch and listen as the pads light up, then tap them in the same order —
 | Arrow keys | Play the four pads |
 | Number keys 1-6 | Play pads in clockwise order |
 | L | Show or hide the pad symbols |
-| Esc / P | Pause |
+| Esc / P | Pause (Esc leaves fullscreen first, without pausing) |
+| Red fullscreen button | Enter or leave fullscreen |
 
 ## Run it locally
 
