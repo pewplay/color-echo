@@ -2,8 +2,8 @@
   "$schema": "https://raw.githubusercontent.com/pewplay/pewplay/main/schema/game.schema.json",
   "title": "Color Echo",
   "description": "Watch the pads light up and sing, then echo the growing sequence. Play free online in a duel where you repeat the chain and add a colour.",
-  "about": "Color Echo is a memory game played on a round electronic toy. Its translucent pads glow and chime one after another, and your job is to play the same sequence back. Every time you get it right, one more step is added and the tempo creeps up.\n\nEach colour has its own musical tone and its own symbol — circle, triangle, diamond, square, star, cross — so you can remember the pattern with your ears and eyes, never by colour alone. A little LCD screen in the middle counts the length of the sequence.\n\nSolo, you can switch to Reverse mode and play every sequence backwards, or add two extra pads: six colours make long sequences much harder to hold in your head. Your best score is saved separately for every combination of mode and pads.\n\nFor two players there is a duel: take turns repeating the whole chain from memory and adding one colour to it. The first player to press a wrong pad loses. Play against the computer (it can forget, too), against a friend on the same device, or online with a room code.",
-  "howToPlay": "Solo: watch and listen as the pads light up, then tap them in the same order — in Reverse mode, in the opposite order. Each correct round adds one more step; one wrong pad ends the game. Duel: on your turn, repeat the whole chain from memory, then tap one extra colour to add it. The first mistake loses.",
+  "about": "Color Echo is a memory game played on a round electronic toy. Its translucent pads glow and chime one after another, and your job is to play the same sequence back. Every time you get it right, one more step is added and the tempo creeps up.\n\nEach colour has its own musical tone and its own symbol — circle, triangle, diamond, square, star, cross — so you can remember the pattern with your ears and eyes, never by colour alone. A little LCD screen in the middle counts the length of the sequence.\n\nSolo, you can switch to Reverse mode and play every sequence backwards, or add two extra pads: six colours make long sequences much harder to hold in your head. Your best score is saved separately for every combination of mode and pads.\n\nFor two players there is a duel: take turns repeating the whole chain from memory and adding one colour to it. The first player to press a wrong pad loses. Play against the computer (it can forget, too), against a friend on the same device, or online with a room code. The chain length sits big at the top with the turn beside it, the mode is named top-left, the red button top-right switches to fullscreen, and online a small ping readout sits bottom-left. On a phone you tap the pads directly — no extra buttons in the way.",
+  "howToPlay": "Solo: watch and listen as the pads light up, then tap them in the same order — in Reverse mode, in the opposite order. Each correct round adds one more step; one wrong pad ends the game. Duel: on your turn, repeat the whole chain from memory, then tap one extra colour to add it. The first mistake loses. The red button top-right is fullscreen; Esc leaves fullscreen without pausing. Online, your ping shows bottom-left.",
   "controls": [
     {
       "input": "Tap a pad",
@@ -24,6 +24,10 @@
     {
       "input": "Esc / P",
       "action": "Pause"
+    },
+    {
+      "input": "Red fullscreen button (top-right)",
+      "action": "Enter or leave fullscreen; Esc leaves fullscreen without pausing"
     }
   ],
   "tips": [
@@ -49,6 +53,10 @@
     {
       "question": "Are scores saved?",
       "answer": "Yes. Your best solo sequence is stored in your browser for each mode and number of pads."
+    },
+    {
+      "question": "Does it work on phones and tablets?",
+      "answer": "Yes. Tap the pads directly in portrait or landscape, and use the red button top-right for fullscreen where the browser supports it."
     }
   ],
   "category": "Casual",
