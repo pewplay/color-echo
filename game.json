@@ -1,9 +1,10 @@
 {
   "$schema": "https://raw.githubusercontent.com/pewplay/pewplay/main/schema/game.schema.json",
   "title": "Color Echo",
-  "description": "Watch the pads light up and sing, then echo the growing sequence. Play free online in a duel where you repeat the chain and add a colour.",
-  "about": "Color Echo is a memory game played on a round electronic toy. Its translucent pads glow and chime one after another, and your job is to play the same sequence back. Every time you get it right, one more step is added and the tempo creeps up.\n\nEach colour has its own musical tone and its own symbol — circle, triangle, diamond, square, star, cross — so you can remember the pattern with your ears and eyes, never by colour alone. A little LCD screen in the middle counts the length of the sequence.\n\nSolo, you can switch to Reverse mode and play every sequence backwards, or add two extra pads: six colours make long sequences much harder to hold in your head. Your best score is saved separately for every combination of mode and pads.\n\nFor two players there is a duel: take turns repeating the whole chain from memory and adding one colour to it. The first player to press a wrong pad loses. Play against the computer (it can forget, too), against a friend on the same device, or online with a room code. The chain length sits big at the top with the turn beside it, the mode is named top-left, the red button top-right switches to fullscreen, and online a small ping readout sits bottom-left. On a phone you tap the pads directly — no extra buttons in the way.",
-  "howToPlay": "Solo: watch and listen as the pads light up, then tap them in the same order — in Reverse mode, in the opposite order. Each correct round adds one more step; one wrong pad ends the game. Duel: on your turn, repeat the whole chain from memory, then tap one extra colour to add it. The first mistake loses. The red button top-right is fullscreen; Esc leaves fullscreen without pausing. Online, your ping shows bottom-left.",
+  "seoTitle": "Color Echo: Memory Sequence Game, 2 Player",
+  "description": "Color Echo is a free online memory game: repeat the growing sequence of lights and sounds solo, in reverse, or in a two-player duel.",
+  "about": "Color Echo is a memory game played on a round electronic toy. Its translucent pads glow and chime one after another, and your job is to play the same sequence back. Every time you get it right, one more step is added and the tempo creeps up.\n\nEach colour has its own musical tone and its own symbol — circle, triangle, diamond, square, star, cross — so you can remember the pattern with your ears and eyes, never by colour alone. A little LCD screen in the middle counts the length of the sequence.\n\nSolo, you can switch to Reverse mode and play every sequence backwards, or add two extra pads: six colours make long sequences much harder to hold in your head. Your best score is saved separately for every combination of mode and pads.\n\nFor two players there is a duel: take turns repeating the whole chain from memory and adding one colour to it. The first player to press a wrong pad loses. Play against the computer (it can forget, too), against a friend on the same device, or online with a room code. The chain length sits big at the top with the turn beside it, and the mode is named top-left. On a phone you tap the pads directly — no extra buttons in the way.",
+  "howToPlay": "Color Echo is a memory game where you repeat a growing sequence of glowing, chiming pads. In Solo, watch and listen, then tap the pads in the same order. In Reverse mode, tap them in the opposite order. Each correct round adds one step and speeds up the tempo, and one wrong pad ends the game. Every colour also has its own tone and symbol.\n\nYou can add two extra pads to play with six colours. Your best solo score is saved for each combination of mode and pads. In a duel, players take turns repeating the whole chain from memory and then adding one colour. The first player to press a wrong pad loses. Duel the computer, a friend on the same device, or someone online with a room code.",
   "controls": [
     {
       "input": "Tap a pad",
@@ -39,6 +40,14 @@
   ],
   "faq": [
     {
+      "question": "How do you play Color Echo?",
+      "answer": "Watch the pads light up and remember the order, then tap the same pads back. The sequence gets one step longer after each success. Use the sounds and symbols as extra memory cues."
+    },
+    {
+      "question": "Does Color Echo have a reverse mode?",
+      "answer": "Yes. In Solo you can switch to Reverse mode and play every sequence backwards. You can also add two extra pads, which makes long sequences much harder to remember."
+    },
+    {
       "question": "Is Color Echo free to play?",
       "answer": "Yes. Color Echo is free and runs in your browser, with no download or account."
     },
@@ -56,7 +65,7 @@
     },
     {
       "question": "Does it work on phones and tablets?",
-      "answer": "Yes. Tap the pads directly in portrait or landscape, and use the red button top-right for fullscreen where the browser supports it."
+      "answer": "Yes. Tap the pads directly in portrait or landscape."
     }
   ],
   "category": "Casual",
